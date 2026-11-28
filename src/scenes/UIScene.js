@@ -29,33 +29,34 @@ export class UIScene extends Phaser.Scene {
       this.add.image(0, 0, 'icon_armor').setScale(2).setOrigin(0),
       this.add.image(0, 0, 'icon_atp').setScale(2).setOrigin(0),
     ];
-    const small = { fontFamily: FONT_TITLE, fontSize: '8px', color: COLORS.text };
-    this.atpText = this.add.text(0, 0, '', small);
+    // números del HUD con la fuente legible (la pixelada de 8 px era muy pequeña en celular)
+    const num = { fontFamily: FONT_BODY, fontSize: '22px', color: COLORS.text };
+    this.atpText = this.add.text(0, 0, '', num);
     this.protIcon = this.add.image(18, 82, 'protein', 0).setScale(2).setOrigin(0, 0.5);
-    this.protText = this.add.text(42, 77, '', { ...small, color: '#a8e08a' });
-    this.floorText = this.add.text(0, 0, '', { ...small, color: COLORS.textDim }).setOrigin(1, 0);
-    this.skillText = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '20px', color: COLORS.text });
+    this.protText = this.add.text(42, 71, '', { ...num, color: '#a8e08a' });
+    this.floorText = this.add.text(0, 0, '', { ...num, color: COLORS.textDim }).setOrigin(1, 0);
+    this.skillText = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '24px', color: COLORS.text });
     this.bossName = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '22px', color: '#ffd0d0' }).setOrigin(0.5, 1);
     this.bannerTitle = this.add.text(0, 0, '', { fontFamily: FONT_TITLE, fontSize: '16px', color: COLORS.gold, align: 'center', stroke: '#12060c', strokeThickness: 6 }).setOrigin(0.5).setAlpha(0);
     this.bannerSub = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '26px', color: COLORS.text, align: 'center', stroke: '#12060c', strokeThickness: 5 }).setOrigin(0.5).setAlpha(0);
-    this.toast = this.add.text(0, 0, '', { fontFamily: FONT_TITLE, fontSize: '10px', color: COLORS.green, stroke: '#12060c', strokeThickness: 4 }).setOrigin(0.5).setAlpha(0);
-    this.hint = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '20px', color: COLORS.textDim, align: 'center', stroke: '#12060c', strokeThickness: 4 }).setOrigin(0.5, 1).setAlpha(0);
+    this.toast = this.add.text(0, 0, '', { fontFamily: FONT_TITLE, fontSize: '12px', color: COLORS.green, stroke: '#12060c', strokeThickness: 4 }).setOrigin(0.5).setAlpha(0);
+    this.hint = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '22px', color: COLORS.textDim, align: 'center', stroke: '#12060c', strokeThickness: 4 }).setOrigin(0.5, 1).setAlpha(0);
 
     // ficha de "nuevo patógeno"
     this.disc = this.add.container(0, 0).setAlpha(0);
     this.discG = this.add.graphics();
-    this.discTitle = this.add.text(12, 8, '', { fontFamily: FONT_TITLE, fontSize: '8px', color: COLORS.gold });
-    this.discName = this.add.text(12, 22, '', { fontFamily: FONT_BODY, fontSize: '22px', color: COLORS.text, fontStyle: 'italic' });
-    this.discBody = this.add.text(12, 44, '', { fontFamily: FONT_BODY, fontSize: '18px', color: COLORS.textDim, wordWrap: { width: 276 } });
+    this.discTitle = this.add.text(12, 8, '', { fontFamily: FONT_TITLE, fontSize: '10px', color: COLORS.gold });
+    this.discName = this.add.text(12, 24, '', { fontFamily: FONT_BODY, fontSize: '24px', color: COLORS.text, fontStyle: 'italic' });
+    this.discBody = this.add.text(12, 50, '', { fontFamily: FONT_BODY, fontSize: '21px', color: COLORS.textDim, wordWrap: { width: 310 } });
     this.discIcon = this.add.image(300, 30, 'saureus').setScale(3);
     this.disc.add([this.discG, this.discTitle, this.discName, this.discBody, this.discIcon]);
 
     // panel del tutorial
     this.tutPanel = this.add.container(0, 0).setVisible(false);
     this.tutG = this.add.graphics();
-    this.tutTitle = this.add.text(14, 10, '', { fontFamily: FONT_TITLE, fontSize: '8px', color: COLORS.gold });
-    this.tutText = this.add.text(14, 26, '', { fontFamily: FONT_BODY, fontSize: '22px', color: COLORS.text, wordWrap: { width: 400 } });
-    this.tutSkip = this.add.text(0, 8, '', { fontFamily: FONT_TITLE, fontSize: '8px', color: COLORS.textDim }).setOrigin(1, 0);
+    this.tutTitle = this.add.text(14, 10, '', { fontFamily: FONT_TITLE, fontSize: '10px', color: COLORS.gold });
+    this.tutText = this.add.text(14, 28, '', { fontFamily: FONT_BODY, fontSize: '24px', color: COLORS.text, wordWrap: { width: 400 } });
+    this.tutSkip = this.add.text(0, 8, '', { fontFamily: FONT_TITLE, fontSize: '10px', color: COLORS.textDim }).setOrigin(1, 0);
     this.tutPanel.add([this.tutG, this.tutTitle, this.tutText, this.tutSkip]);
     this.tutSkipZone = this.add.zone(0, 0, 90, 34).setOrigin(0).setInteractive({ useHandCursor: true });
     this.tutSkipZone.on('pointerdown', () => this.gs.finishTutorial(true));
@@ -118,8 +119,8 @@ export class UIScene extends Phaser.Scene {
     this.icons[1].setPosition(x0, y0 + 22);
     this.icons[2].setPosition(x0, y0 + 44);
     this.atpText.setPosition(x0 + 176, y0 + 49);
-    this.floorText.setPosition(W - 14, 118);
-    this.skillText.setPosition(16, H - 40);
+    this.floorText.setPosition(W - 14, 114);
+    this.skillText.setPosition(16, H - 44);
     this.bossName.setPosition(W / 2, H - 46);
     this.bannerTitle.setPosition(W / 2, H * 0.24);
     this.bannerSub.setPosition(W / 2, H * 0.24 + 32);
@@ -288,7 +289,7 @@ export class UIScene extends Phaser.Scene {
     g.fillStyle(0xffffff, 0.25);
     g.fillRect(x, 58, Math.round((136 * p.atp) / s.maxAtp), 2);
     this.atpText.setText(`${Math.floor(p.atp)}`);
-    this.atpText.setPosition(x + 142, 60);
+    this.atpText.setPosition(x + 142, 54);
     // fila 4: proteínas (en la médula ósea, citocinas)
     this.protText.setText(this.gs.isHub ? `${t('citos')}: ${Save.citos}` : `${this.gs.run.proteins}`);
     this.floorText.setText(this.gs.isHub ? t('marrow') : `${t('floor')} ${floorLabel(this.gs.floorIndex)}`);
@@ -521,14 +522,14 @@ export class UIScene extends Phaser.Scene {
   showTutorial(text, n, total) {
     const left = 230;
     const right = this.W - 320;
-    const w = Math.max(300, Math.min(460, right - left));
+    const w = Math.max(320, Math.min(500, right - left));
     const cx = right - left >= 300 ? (left + right) / 2 : this.W / 2;
     this.tutTitle.setText(`${t('tutorial').toUpperCase()} ${n + 1}/${total}`);
     this.tutSkip.setText(`${t('skip')} ›`);
     this.tutSkip.x = w - 12;
     this.tutText.setWordWrapWidth(w - 28);
     this.tutText.setText(text);
-    const h = 40 + this.tutText.height;
+    const h = 44 + this.tutText.height;
     this.tutG.clear();
     drawPanel(this.tutG, 0, 0, w, h, { alpha: 0.92, border: COLORS.accent });
     const x = cx - w / 2;
@@ -566,10 +567,10 @@ export class UIScene extends Phaser.Scene {
     this.discName.setText(N(def));
     this.discBody.setText(L(def.summary));
     this.discIcon.setTexture(def.texture, 0);
-    const h = 54 + this.discBody.height;
+    const h = 60 + this.discBody.height;
     this.discG.clear();
-    drawPanel(this.discG, 0, 0, 340, h, { alpha: 0.9, border: COLORS.accent });
-    this.discIcon.setPosition(306, Math.min(34, h / 2));
+    drawPanel(this.discG, 0, 0, 380, h, { alpha: 0.9, border: COLORS.accent });
+    this.discIcon.setPosition(346, Math.min(36, h / 2));
     this.disc.setAlpha(0);
     this.disc.x = -40;
     this.tweens.add({

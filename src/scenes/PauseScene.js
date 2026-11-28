@@ -23,7 +23,7 @@ export class PauseScene extends Phaser.Scene {
 
     const gs = this.scene.get('Game');
     const ups = gs.run.upgrades.map((id) => L(UPGRADES[id].name)).join(', ') || '—';
-    body(this, px + 20, py + 56, `${t('upgradesTaken')}: ${ups}`, 20, COLORS.textDim, { wordWrap: { width: pw - 40 } });
+    body(this, px + 20, py + 56, `${t('upgradesTaken')}: ${ups}`, 22, COLORS.textDim, { wordWrap: { width: pw - 40 } });
 
     const bx = W / 2;
     button(this, bx, py + 150, 280, 44, t('resume'), () => this.resume(), { size: 12 });

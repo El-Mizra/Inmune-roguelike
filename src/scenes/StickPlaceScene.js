@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { t } from '../systems/i18n.js';
 import { Save } from '../systems/storage.js';
-import { title, body, button, COLORS } from '../systems/ui.js';
+import { title, body, button, restartOnResize, COLORS } from '../systems/ui.js';
 
 // Pantalla para colocar el joystick fijo donde resulte más cómodo.
 // La posición se guarda como fracción de la pantalla (stickX, stickY).
@@ -17,6 +17,7 @@ export class StickPlaceScene extends Phaser.Scene {
   create() {
     const W = this.scale.width;
     const H = this.scale.height;
+    restartOnResize(this, { from: this.from });
     this.add.rectangle(0, 0, W, H, COLORS.bg, 1).setOrigin(0);
     const k = Save.settings.stickSize === 'large' ? 1.4 : 1;
     this.R = 50 * k;

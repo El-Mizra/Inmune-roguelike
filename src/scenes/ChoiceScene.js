@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { t, L } from '../systems/i18n.js';
 import { UPGRADES } from '../data/upgrades.js';
-import { title, body, drawPanel, COLORS } from '../systems/ui.js';
+import { title, body, drawPanel, restartOnResize, COLORS } from '../systems/ui.js';
 import { Controls } from '../systems/controls.js';
 import { Sfx } from '../systems/sfx.js';
 import { Save } from '../systems/storage.js';
@@ -21,6 +21,7 @@ export class ChoiceScene extends Phaser.Scene {
     const W = this.scale.width;
     const H = this.scale.height;
     this.picked = false;
+    restartOnResize(this, { options: this.options, onPick: this.onPick });
     this.add.rectangle(0, 0, W, H, 0x000000, 0.65).setOrigin(0).setInteractive();
     title(this, W / 2, 46, t('chooseUpgrade'), 16, COLORS.gold);
     body(this, W / 2, 70, t('upgradeHint'), 22, COLORS.textDim).setOrigin(0.5, 0);

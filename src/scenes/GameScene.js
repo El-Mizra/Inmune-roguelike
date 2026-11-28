@@ -113,7 +113,9 @@ export class GameScene extends Phaser.Scene {
     s.visited = true;
     s.cleared = true;
     // guardado al empezar el piso: si se sale, se retoma desde aquí
-    if (!this.isHub) Save.saveRun(this.run);
+    // al empezar una partida nueva (médula ósea) se descarta la guardada anterior
+    if (this.isHub) Save.clearRun();
+    else Save.saveRun(this.run);
     // tutorial en la primera partida (se puede saltar)
     this.tut = this.floorIndex === 0 && !Save.tutorialDone ? { step: -1, x: this.player.x, y: this.player.y } : null;
     for (const id of s.links) this.floor.rooms[id].known = true;
@@ -340,13 +342,28 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  // ¿Hay línea de visión (sin muros ni pilares) entre dos puntos?
+  hasLOS(x0, y0, x1, y1) {
+    const d = Phaser.Math.Distance.Between(x0, y0, x1, y1);
+    const steps = Math.ceil(d / 6);
+    for (let i = 1; i < steps; i++) {
+      const x = x0 + ((x1 - x0) * i) / steps;
+      const y = y0 + ((y1 - y0) * i) / steps;
+      if (!this.floor.isFloor(Math.floor(x / TILE), Math.floor(y / TILE))) return false;
+    }
+    return true;
+  }
+
   nearestTarget(range) {
     const p = this.player;
     let best = null;
     let bd = Infinity;
     for (const e of this.targetsInRange(range)) {
-      // prioriza enemigos reales sobre partes del jefe
-      const d = Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y) + (e.countsForClear ? 0 : 40);
+      // prioriza enemigos reales sobre partes del jefe, y los que no están detrás de un muro
+      const d =
+        Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y) +
+        (e.countsForClear ? 0 : 40) +
+        (this.hasLOS(p.x, p.y, e.x, e.y) ? 0 : 400);
       if (d < bd) {
         bd = d;
         best = e;
@@ -1041,8 +1058,7 @@ export class GameScene extends Phaser.Scene {
     else if (item.id === 'glucose') p.atp = p.stats.maxAtp;
     else if (item.id === 'membrane') p.armor = p.stats.maxArmor;
     else if (item.id === 'molecule') {
-      const type = p.cell.weapon.type;
-      const pool = UPGRADE_IDS.filter((id) => !this.run.upgrades.includes(id) && (!UPGRADES[id].only || UPGRADES[id].only === type));
+      const pool = this.moleculePool();
       if (pool.length) {
         const id = Phaser.Utils.Array.GetRandom(pool);
         p.addUpgrade(id);
@@ -1050,6 +1066,12 @@ export class GameScene extends Phaser.Scene {
         this.events.emit('toast', `+ ${L(UPGRADES[id].name)}`);
       }
     }
+  }
+
+  // moléculas que el jugador aún no tiene y que sirven para su tipo de arma
+  moleculePool() {
+    const type = this.player.cell.weapon.type;
+    return UPGRADE_IDS.filter((id) => !this.run.upgrades.includes(id) && (!UPGRADES[id].only || UPGRADES[id].only === type));
   }
 
   hasHelper(id) {

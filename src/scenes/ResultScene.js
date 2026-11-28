@@ -59,10 +59,10 @@ export class ResultScene extends Phaser.Scene {
     let y = top;
     body(this, px + 20, y, `${t('memoryGain')}:`, 22, COLORS.green);
     y += 28;
-    if (!gains.length) body(this, px + 20, y, '—', 20, COLORS.textDim);
+    if (!gains.length) body(this, px + 20, y, '—', 22, COLORS.textDim);
     for (const g of gains.slice(0, 4)) {
       const bonus = Math.round(MEMORY_TIERS[g.after - 1].bonus * 100);
-      const line = body(this, px + 20, y, `${N(ENEMIES[g.id])}: ${t('tier')} ${g.after} (+${bonus}%)`, 20, COLORS.green, { wordWrap: { width: memW } });
+      const line = body(this, px + 20, y, `${N(ENEMIES[g.id])}: ${t('tier')} ${g.after} (+${bonus}%)`, 22, COLORS.green, { wordWrap: { width: memW } });
       y += line.height + 4;
     }
 

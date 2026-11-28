@@ -88,11 +88,35 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       // empujado (onda de TNF-α): deja que la inercia actúe antes de volver a su IA
       this.setVelocity(this.body.velocity.x * 0.9, this.body.velocity.y * 0.9);
     } else if (fn) fn.call(this, dt);
+    this.slideAroundWalls();
     // red de seguridad: si acaba dentro de un muro, sácalo al suelo más cercano
     if (this.active && this.gt >= (this.nextStuckCheck || 0)) {
       this.nextStuckCheck = this.gt + 400;
       this.scene.unstick(this);
     }
+  }
+
+  // Si choca contra un muro o pilar mientras persigue, se desliza por un costado
+  // (elige un lado al chocar y lo mantiene un momento) en lugar de quedarse pegado.
+  slideAroundWalls() {
+    const b = this.body;
+    if (!b || !b.enable || b.immovable || !this.def.speed) return;
+    const bl = b.blocked;
+    const v = b.velocity;
+    const hitV = (bl.up && v.y < -1) || (bl.down && v.y > 1);
+    const hitH = (bl.left && v.x < -1) || (bl.right && v.x > 1);
+    if (!hitV && !hitH) {
+      if (this.gt > (this.slideUntil || 0)) this.slideDir = 0;
+      return;
+    }
+    const sp = Math.max(Math.hypot(v.x, v.y), this.def.speed * 0.6);
+    if (!this.slideDir) {
+      const p = this.scene.player;
+      this.slideDir = (hitV ? Math.sign(p.x - this.x) : Math.sign(p.y - this.y)) || (Math.random() < 0.5 ? -1 : 1);
+    }
+    this.slideUntil = this.gt + 500;
+    if (hitV) this.setVelocity(this.slideDir * sp, 0);
+    else this.setVelocity(0, this.slideDir * sp);
   }
 
   takeDamage(amount, source = 'shot') {

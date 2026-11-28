@@ -106,26 +106,26 @@ export class CodexScene extends Phaser.Scene {
       add(body(this, dx + 20, y, e.label, 30, COLORS.gold, { wordWrap: { width: dw - 120 }, fontStyle: e.italic ? 'italic' : 'normal' }));
       y += 34;
       if (e.sub) {
-        add(body(this, dx + 20, y, e.sub, 20, COLORS.pink));
-        y += 26;
+        add(body(this, dx + 20, y, e.sub, 22, COLORS.pink));
+        y += 28;
       }
       if (e.summary) {
-        const s = add(body(this, dx + 20, y, e.summary, 22, COLORS.text, { wordWrap: { width: dw - 120 } }));
+        const s = add(body(this, dx + 20, y, e.summary, 24, COLORS.text, { wordWrap: { width: dw - 120 } }));
         y += s.height + 10;
       }
       y = Math.max(y, ly + 84);
       for (const f of e.facts || []) {
-        const ft = add(body(this, dx + 34, y, f, 20, COLORS.text, { wordWrap: { width: dw - 60 } }));
-        add(body(this, dx + 20, y, '•', 20, COLORS.gold));
+        const ft = add(body(this, dx + 34, y, f, 22, COLORS.text, { wordWrap: { width: dw - 60 } }));
+        add(body(this, dx + 20, y, '•', 22, COLORS.gold));
         y += ft.height + 6;
       }
       if (e.tip) {
         y += 4;
-        const tp = add(body(this, dx + 20, y, `${t('inGame')}: ${e.tip}`, 20, COLORS.blue, wrap));
+        const tp = add(body(this, dx + 20, y, `${t('inGame')}: ${e.tip}`, 22, COLORS.blue, wrap));
         y += tp.height + 8;
       }
       if (e.memory) {
-        const m = add(body(this, dx + 20, y, e.memory, 20, COLORS.green, wrap));
+        const m = add(body(this, dx + 20, y, e.memory, 22, COLORS.green, wrap));
         y += m.height + 8;
       }
     }
@@ -174,7 +174,7 @@ export class CodexScene extends Phaser.Scene {
           sub:
             (Save.settings.names !== 'science' && d.simpleName && L(d.simpleName) !== L(d.name) ? `${L(d.name)} · ` : '') +
             t(CATEGORY_KEY[d.category] || 'boss') +
-            (d.boss ? ` · ${t('boss')}` : ''),
+            (d.boss && d.category !== 'boss' ? ` · ${t('boss')}` : ''),
           summary: L(d.summary),
           facts: L(d.facts),
           tip: L(d.tip),

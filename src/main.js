@@ -25,8 +25,12 @@ function pixelPerfectSize() {
   const dpr = window.devicePixelRatio || 1;
   const w = el.clientWidth || window.innerWidth;
   const h = el.clientHeight || window.innerHeight;
-  const k = Math.max(1, Math.round((h * dpr) / 540));
-  return { width: Math.round((w * dpr) / k), height: Math.round((h * dpr) / k) };
+  const devH = h * dpr;
+  let k = Math.max(1, Math.round(devH / 540));
+  // si el múltiplo entero deja una altura muy distinta de 540 (pantallas pequeñas o de
+  // baja densidad), se prioriza que la interfaz quepa sobre la escala exacta
+  if (devH / k < 440 || devH / k > 640) k = devH / 540;
+  return { width: Math.round((w * dpr) / k), height: Math.round(devH / k) };
 }
 
 function startGame() {

@@ -53,7 +53,7 @@ export class CellSelectScene extends Phaser.Scene {
         })
         .setOrigin(0.5, 0);
       if (!isUnlocked(id)) {
-        this.add.text(x + cw / 2, cy + 14, t(c.playable ? 'lockedCell' : 'locked'), { fontFamily: FONT_TITLE, fontSize: '8px', color: COLORS.textDim }).setOrigin(0.5);
+        this.add.text(x + cw / 2, cy + 14, t(c.playable ? 'lockedCell' : 'locked'), { fontFamily: FONT_TITLE, fontSize: '10px', color: COLORS.textDim }).setOrigin(0.5);
       }
       const z = this.add.zone(x, cy, cw, ch).setOrigin(0).setInteractive({ useHandCursor: true });
       z.on('pointerup', () => {
@@ -72,16 +72,16 @@ export class CellSelectScene extends Phaser.Scene {
     body(this, px + 16, py + 10, `${L(c.name)}  ·  ${branch}`, 26, COLORS.gold);
     let ty = py + 40;
     const wrap = { wordWrap: { width: pw - 32 } };
-    const sum = body(this, px + 16, ty, L(c.summary), 22, COLORS.text, wrap);
+    const sum = body(this, px + 16, ty, L(c.summary), 24, COLORS.text, wrap);
     ty += sum.height + 8;
     if (c.playable) {
-      const w1 = body(this, px + 16, ty, `${t('weaponLabel')}: ${L(c.weapon.name)} — ${L(c.weapon.desc)}`, 20, COLORS.pink, wrap);
+      const w1 = body(this, px + 16, ty, `${t('weaponLabel')}: ${L(c.weapon.name)} — ${L(c.weapon.desc)}`, 22, COLORS.pink, wrap);
       ty += w1.height + 4;
-      const s1 = body(this, px + 16, ty, `${t('skillLabel')}: ${L(c.skill.name)} — ${L(c.skill.desc)}`, 20, COLORS.blue, wrap);
+      const s1 = body(this, px + 16, ty, `${t('skillLabel')}: ${L(c.skill.name)} — ${L(c.skill.desc)}`, 22, COLORS.blue, wrap);
       ty += s1.height + 8;
       const facts = L(c.facts);
       const fact = facts[Math.floor(Math.random() * facts.length)];
-      if (ty + 40 < py + ph && isUnlocked(this.selected)) body(this, px + 16, ty, `${t('realFact')}: ${fact}`, 20, COLORS.textDim, wrap);
+      if (ty + 40 < py + ph && isUnlocked(this.selected)) body(this, px + 16, ty, `${t('realFact')}: ${fact}`, 22, COLORS.textDim, wrap);
     } else {
       body(this, px + 16, ty, t('locked'), 22, COLORS.textDim);
     }

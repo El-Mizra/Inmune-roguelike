@@ -30,7 +30,8 @@ export class ShopScene extends Phaser.Scene {
         const maxed = lvl >= it.cost.length;
         return {
           key: it.id,
-          name: `${L(it.name)} · ${t('level')} ${lvl}/${it.cost.length}`,
+          name: L(it.name),
+          level: `${t('level')} ${lvl}/${it.cost.length}`,
           desc: L(it.desc),
           fact: L(it.fact),
           price: maxed ? null : it.cost[lvl],
@@ -47,7 +48,6 @@ export class ShopScene extends Phaser.Scene {
           icon: def.texture,
           name: N(def),
           desc: t('vaccineDesc'),
-          fact: t('vaccineFact'),
           price: vaccineCost(def),
           buy: () => Save.vaccinate(id),
         };
@@ -58,8 +58,13 @@ export class ShopScene extends Phaser.Scene {
     return NODE_ITEMS.map((it) => {
       const h = it.helper && HELPERS[it.helper];
       let blocked = null;
+      const p = gs.player;
       if (h && run.helpers.includes(it.helper)) blocked = t('owned');
       else if (h && run.helpers.length >= MAX_HELPERS) blocked = t('helpersFull');
+      else if (it.id === 'platelets' && p.hp >= p.stats.maxHp) blocked = t('alreadyFull');
+      else if (it.id === 'glucose' && p.atp >= p.stats.maxAtp - 0.5) blocked = t('alreadyFull');
+      else if (it.id === 'membrane' && p.armor >= p.stats.maxArmor) blocked = t('alreadyFull');
+      else if (it.id === 'molecule' && !gs.moleculePool().length) blocked = t('noneLeft');
       return {
         key: it.id,
         icon: h ? h.texture : null,
@@ -95,15 +100,17 @@ export class ShopScene extends Phaser.Scene {
     const titles = { marrow: t('shopMarrow'), vaccine: t('shopVaccine'), node: t('shopNode') };
     title(this, W / 2, py + 22, titles[this.vendor], 12, COLORS.gold);
     const cur = this.vendor === 'node' ? t('proteins') : t('citos');
-    body(this, W / 2, py + 36, `${cur}: ${this.money()}`, 24, COLORS.green).setOrigin(0.5, 0);
+    body(this, W / 2, py + 34, `${cur}: ${this.money()}`, 24, COLORS.green).setOrigin(0.5, 0);
+    // las vacunas comparten el mismo dato educativo: se muestra una sola vez
+    const sub = this.vendor === 'vaccine' ? body(this, W / 2, py + 58, t('vaccineFact'), 20, COLORS.textDim).setOrigin(0.5, 0) : null;
     this.hint = body(this, W / 2, py + ph - 66, '', 20, COLORS.gold).setOrigin(0.5, 0);
 
     const items = this.items();
     const cols = 3;
     const cw = (pw - 40 - (cols - 1) * 10) / cols;
-    const ch = 128;
-    const top = py + 70;
-    const rows = Math.max(1, Math.floor((ph - 120) / (ch + 10)));
+    const ch = this.vendor === 'vaccine' ? 112 : 132;
+    const top = py + (sub ? 88 : 66);
+    const rows = Math.max(1, Math.floor((ph - (top - py) - 56) / (ch + 10)));
     const perPage = rows * cols;
     const pages = Math.max(1, Math.ceil(items.length / perPage));
     this.page = Math.min(this.page, pages - 1);
@@ -128,21 +135,24 @@ export class ShopScene extends Phaser.Scene {
         this.add.image(x + 22, y + 22, it.icon, 0).setScale(it.icon.length > 10 || ENEMIES[it.key]?.boss ? 0.7 : 2);
         tx = x + 42;
       }
-      body(this, tx, y + 8, it.name, 22, COLORS.gold, { wordWrap: { width: x + cw - tx - 8 } });
-      const desc = body(this, x + 12, y + 36, it.desc, 19, COLORS.text, { wordWrap: { width: cw - 24 } });
+      // precio arriba a la derecha; el nombre ocupa el resto de la fila
+      const price = body(this, x + cw - 10, y + 6, it.price == null ? '' : `${it.price}`, 26, afford ? COLORS.green : COLORS.red).setOrigin(1, 0);
+      const name = body(this, tx, y + 8, it.name, 23, COLORS.gold, { wordWrap: { width: x + cw - tx - price.width - 18 } });
+      let yy = Math.max(name.y + name.height, it.icon ? y + 34 : 0) + 2;
+      if (it.level) yy += body(this, x + 12, yy, it.level, 20, COLORS.green).height + 2;
+      if (it.blocked) yy += body(this, x + 12, yy, it.blocked, 20, COLORS.red).height + 2;
+      const desc = body(this, x + 12, yy, it.desc, 21, COLORS.text, { wordWrap: { width: cw - 24 } });
       // el dato real va debajo de la descripción y se recorta al espacio que quede
       const fy = desc.y + desc.height + 4;
       const room = y + ch - 6 - fy;
-      if (it.fact && room >= 16) body(this, x + 12, fy, it.fact, 15, COLORS.textDim, { wordWrap: { width: cw - 24 }, fixedHeight: Math.floor(room / 16) * 16 });
-      const label = it.blocked || (it.price == null ? t('maxed') : `${it.price}`);
-      body(this, x + cw - 10, y + 8, label, 22, afford ? COLORS.green : COLORS.red).setOrigin(1, 0);
+      if (it.fact && room >= 18) body(this, x + 12, fy, it.fact, 17, COLORS.textDim, { wordWrap: { width: cw - 24 }, fixedHeight: Math.floor(room / 18) * 18 });
       const z = this.add.zone(x, y, cw, ch).setOrigin(0).setInteractive({ useHandCursor: true });
       z.on('pointerup', (p) => this.tryBuy(it, afford, p));
     });
 
     if (pages > 1) {
       body(this, W / 2, py + ph - 40, `${this.page + 1}/${pages}`, 20, COLORS.textDim).setOrigin(0.5, 0);
-      button(this, W / 2 - 120, py + ph - 28, 150, 34, t('prev'), () => this.scene.restart({ vendor: this.vendor, page: (this.page + pages - 1) % pages }), { size: 8 });
+      button(this, W / 2 - 120, py + ph - 28, 150, 34, t('prev'), () => this.scene.restart({ vendor: this.vendor, page: (this.page + pages - 1) % pages }), { size: 9 });
       button(this, W / 2 + 120, py + ph - 28, 150, 34, t('next'), () => this.scene.restart({ vendor: this.vendor, page: (this.page + 1) % pages }), { size: 8 });
     }
     button(this, px + pw - 100, py + ph - 28, 160, 36, t('close'), () => this.close(), { size: 10 });

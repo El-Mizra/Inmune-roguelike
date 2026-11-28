@@ -36,7 +36,7 @@ export class SettingsScene extends Phaser.Scene {
         button(this, px + 210 + bw / 2 + i * (bw + 8), y, bw, 36, text, () => {
           onPick(value);
           restart();
-        }, { size: 9, selected: current === value });
+        }, { size: 10, selected: current === value });
       });
     };
 
@@ -53,7 +53,7 @@ export class SettingsScene extends Phaser.Scene {
       s.aim,
       (v) => Save.setSetting('aim', v),
     );
-    body(this, px + 24, py + 140, t(`aimHelp_${s.aim}`), 20, COLORS.textDim, { wordWrap: { width: pw - 48 } });
+    body(this, px + 24, py + 140, t(`aimHelp_${s.aim}`), 22, COLORS.textDim, { wordWrap: { width: pw - 48 } });
     row(py + 188, t('sound'), [[true, t('on')], [false, t('off')]], s.sound, (v) => Save.setSetting('sound', v));
 
     row(py + 233, t('names'), [['simple', t('names_simple_label')], ['science', t('names_science_label')]], s.names, (v) => Save.setSetting('names', v));
