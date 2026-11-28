@@ -91,7 +91,8 @@ export class GameScene extends Phaser.Scene {
     this.queueSkill = false;
     this.lastMove = new Phaser.Math.Vector2(1, 0);
     Controls.reset();
-    this.cheats = this.run.cheats || (this.run.cheats = { god: false, dmg: false, atp: false, speed: 1, move: 1 });
+    // los valores por defecto se mezclan por si la partida guardada viene de una versión anterior
+    this.cheats = this.run.cheats = Object.assign({ god: false, dmg: false, atp: false, speed: 1, move: 1 }, this.run.cheats || {});
 
     // --- mapa ---
     const map = this.make.tilemap({ data: this.floor.tiles, tileWidth: TILE, tileHeight: TILE });
@@ -1009,12 +1010,16 @@ export class GameScene extends Phaser.Scene {
     this.player.body.reset(cx, cy + 3 * TILE);
     this.spawnVendor(cx - 6 * TILE, cy - TILE, 'stemcell', 'marrow', t('vendorStem'));
     this.spawnVendor(cx + 6 * TILE, cy - TILE, 'dendritic', 'vaccine', t('vendorVax'));
-    this.spawnPortal(cx, cy - 4 * TILE);
-    this.add
-      .text(cx, cy - 4 * TILE - 20, t('enterInfection'), { fontFamily: '"VT323", monospace', fontSize: '12px', color: '#8ee0e0', stroke: '#1a0710', strokeThickness: 3 })
+    // el portal queda a la vista desde donde apareces; su letrero va debajo y aparece
+    // cuando se ha ido el título de la sala, para no encimarse con él
+    this.spawnPortal(cx, cy - 2 * TILE);
+    const label = this.add
+      .text(cx, cy - 2 * TILE + 20, t('enterInfection'), { fontFamily: '"VT323", monospace', fontSize: '12px', color: '#8ee0e0', stroke: '#1a0710', strokeThickness: 3 })
       .setOrigin(0.5)
       .setDepth(20)
-      .setResolution(3);
+      .setResolution(3)
+      .setAlpha(0);
+    this.tweens.add({ targets: label, alpha: 1, duration: 400, delay: 2900 });
   }
 
   spawnVendor(x, y, texture, vendor, label) {

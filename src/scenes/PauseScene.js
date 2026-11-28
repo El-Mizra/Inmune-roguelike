@@ -22,8 +22,16 @@ export class PauseScene extends Phaser.Scene {
     title(this, W / 2, py + 30, t('paused'), 16, COLORS.gold);
 
     const gs = this.scene.get('Game');
-    const ups = gs.run.upgrades.map((id) => L(UPGRADES[id].name)).join(', ') || '—';
-    body(this, px + 20, py + 56, `${t('upgradesTaken')}: ${ups}`, 22, COLORS.textDim, { wordWrap: { width: pw - 40 } });
+    // lista de mejoras: si son muchas, se acorta con "+N" para no encimarse con los botones
+    const names = gs.run.upgrades.map((id) => L(UPGRADES[id].name));
+    const upsText = body(this, px + 20, py + 56, '', 22, COLORS.textDim, { wordWrap: { width: pw - 40 } });
+    const maxH = 150 - 22 - 8 - 56;
+    for (let n = names.length; n >= 0; n--) {
+      const more = names.length - n;
+      const list = names.slice(0, n).join(', ') + (more ? `${n ? ', ' : ''}+${more}` : '');
+      upsText.setText(`${t('upgradesTaken')}: ${list || '—'}`);
+      if (upsText.height <= maxH) break;
+    }
 
     const bx = W / 2;
     button(this, bx, py + 150, 280, 44, t('resume'), () => this.resume(), { size: 12 });

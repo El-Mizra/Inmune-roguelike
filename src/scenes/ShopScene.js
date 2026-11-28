@@ -92,7 +92,9 @@ export class ShopScene extends Phaser.Scene {
     const H = this.scale.height;
     restartOnResize(this, { vendor: this.vendor, page: this.page });
     this.add.rectangle(0, 0, W, H, 0x000000, 0.75).setOrigin(0).setInteractive();
-    const pw = Math.min(W - 20, 960);
+    // el ganglio tiene 8 artículos: en pantallas anchas usa 4 columnas para que quepan en una página
+    const cols = this.vendor === 'node' && W >= 1000 ? 4 : 3;
+    const pw = Math.min(W - 20, cols === 4 ? 1240 : 960);
     const ph = H - 16;
     const px = W / 2 - pw / 2;
     const py = 8;
@@ -106,48 +108,76 @@ export class ShopScene extends Phaser.Scene {
     this.hint = body(this, W / 2, py + ph - 66, '', 20, COLORS.gold).setOrigin(0.5, 0);
 
     const items = this.items();
-    const cols = 3;
     const cw = (pw - 40 - (cols - 1) * 10) / cols;
-    const ch = this.vendor === 'vaccine' ? 112 : 132;
     const top = py + (sub ? 88 : 66);
-    const rows = Math.max(1, Math.floor((ph - (top - py) - 56) / (ch + 10)));
-    const perPage = rows * cols;
-    const pages = Math.max(1, Math.ceil(items.length / perPage));
+    const avail = ph - (top - py) - 56;
+    // primero se arma cada carta en (0,0) para medirla, así el dato real se lee completo, sin recortes
+    const cards = items.map((it) => {
+      const c = this.add.container(0, 0);
+      const g = this.add.graphics();
+      c.add(g);
+      let tx = 12;
+      if (it.icon) {
+        c.add(this.add.image(22, 22, it.icon, 0).setScale(it.icon.length > 10 || ENEMIES[it.key]?.boss ? 0.7 : 2));
+        tx = 42;
+      }
+      const afford = it.price != null && this.money() >= it.price && !it.blocked;
+      // precio arriba a la derecha; el nombre ocupa el resto de la fila
+      const price = body(this, cw - 10, 6, it.price == null ? '' : `${it.price}`, 26, afford ? COLORS.green : COLORS.red).setOrigin(1, 0);
+      const name = body(this, tx, 8, it.name, 23, COLORS.gold, { wordWrap: { width: cw - tx - price.width - 18 } });
+      c.add([price, name]);
+      let yy = Math.max(name.y + name.height, it.icon ? 34 : 0) + 2;
+      const line = (str, size, color) => {
+        const o = body(this, 12, yy, str, size, color, { wordWrap: { width: cw - 24 } });
+        c.add(o);
+        yy += o.height + 2;
+        return o;
+      };
+      if (it.level) line(it.level, 20, COLORS.green);
+      if (it.blocked) line(it.blocked, 20, COLORS.red);
+      line(it.desc, 21, COLORS.text);
+      let fact = null;
+      if (it.fact) {
+        yy += 4;
+        fact = line(it.fact, 19, COLORS.textDim);
+      }
+      return { it, c, g, afford, fact, h: yy + 8 };
+    });
+    // cada fila toma la altura de su carta más alta; las filas llenan la página mientras quepan
+    const base = this.vendor === 'vaccine' ? 112 : 100;
+    const rowsAll = [];
+    for (let i = 0; i < cards.length; i += cols) {
+      const row = cards.slice(i, i + cols);
+      rowsAll.push({ cards: row, h: Math.min(avail - 10, Math.max(base, ...row.map((k) => k.h))) });
+    }
+    const pageRows = [];
+    let pageCur = [];
+    let used = 0;
+    for (const r of rowsAll) {
+      if (pageCur.length && used + r.h > avail) {
+        pageRows.push(pageCur);
+        pageCur = [];
+        used = 0;
+      }
+      pageCur.push(r);
+      used += r.h + 10;
+    }
+    if (pageCur.length) pageRows.push(pageCur);
+    const pages = Math.max(1, pageRows.length);
     this.page = Math.min(this.page, pages - 1);
     if (!items.length) {
       body(this, W / 2, top + 40, t('noVaccines'), 22, COLORS.textDim, { align: 'center', wordWrap: { width: pw - 80 } }).setOrigin(0.5, 0);
     }
     this.redraws = [];
-    items.slice(this.page * perPage, (this.page + 1) * perPage).forEach((it, i) => {
-      const x = px + 20 + (i % cols) * (cw + 10);
-      const y = top + Math.floor(i / cols) * (ch + 10);
-      const afford = it.price != null && this.money() >= it.price && !it.blocked;
-      const g = this.add.graphics();
-      const draw = () => {
-        g.clear();
-        const sel = this.selected === it.key;
-        drawPanel(g, x, y, cw, ch, { fill: sel ? 0x5a2236 : COLORS.panelLight, border: sel ? COLORS.accent : afford ? COLORS.border : COLORS.borderDim });
-      };
-      draw();
-      this.redraws.push(draw);
-      let tx = x + 12;
-      if (it.icon) {
-        this.add.image(x + 22, y + 22, it.icon, 0).setScale(it.icon.length > 10 || ENEMIES[it.key]?.boss ? 0.7 : 2);
-        tx = x + 42;
+    pageRows.forEach((rowsOfPage, pi) => {
+      let y = top;
+      for (const r of rowsOfPage) {
+        r.cards.forEach((k, ci) => {
+          if (pi !== this.page) k.c.destroy(true);
+          else this.placeCard(k, px + 20 + ci * (cw + 10), y, cw, r.h);
+        });
+        y += r.h + 10;
       }
-      // precio arriba a la derecha; el nombre ocupa el resto de la fila
-      const price = body(this, x + cw - 10, y + 6, it.price == null ? '' : `${it.price}`, 26, afford ? COLORS.green : COLORS.red).setOrigin(1, 0);
-      const name = body(this, tx, y + 8, it.name, 23, COLORS.gold, { wordWrap: { width: x + cw - tx - price.width - 18 } });
-      let yy = Math.max(name.y + name.height, it.icon ? y + 34 : 0) + 2;
-      if (it.level) yy += body(this, x + 12, yy, it.level, 20, COLORS.green).height + 2;
-      if (it.blocked) yy += body(this, x + 12, yy, it.blocked, 20, COLORS.red).height + 2;
-      const desc = body(this, x + 12, yy, it.desc, 21, COLORS.text, { wordWrap: { width: cw - 24 } });
-      // el dato real va debajo de la descripción y se recorta al espacio que quede
-      const fy = desc.y + desc.height + 4;
-      const room = y + ch - 6 - fy;
-      if (it.fact && room >= 18) body(this, x + 12, fy, it.fact, 17, COLORS.textDim, { wordWrap: { width: cw - 24 }, fixedHeight: Math.floor(room / 18) * 18 });
-      const z = this.add.zone(x, y, cw, ch).setOrigin(0).setInteractive({ useHandCursor: true });
-      z.on('pointerup', (p) => this.tryBuy(it, afford, p));
     });
 
     if (pages > 1) {
@@ -157,6 +187,28 @@ export class ShopScene extends Phaser.Scene {
     }
     button(this, px + pw - 100, py + ph - 28, 160, 36, t('close'), () => this.close(), { size: 10 });
     this.readyAt = this.game.loop.time + 400;
+  }
+
+  // coloca una carta ya medida en su sitio, con su fondo y su zona táctil
+  placeCard(k, x, y, cw, ch) {
+    const { it, c, g, afford, fact } = k;
+    c.setPosition(x, y);
+    // red de seguridad en pantallas muy bajas: el dato se recorta al espacio que quede
+    if (fact && fact.y + fact.height > ch - 6) {
+      const room = ch - 6 - fact.y;
+      if (room >= 20) fact.setFixedSize(0, Math.floor(room / 20) * 20);
+      else fact.setVisible(false);
+    }
+    const draw = () => {
+      g.clear();
+      const sel = this.selected === it.key;
+      drawPanel(g, 0, 0, cw, ch, { fill: sel ? 0x5a2236 : COLORS.panelLight, border: sel ? COLORS.accent : afford ? COLORS.border : COLORS.borderDim });
+    };
+    draw();
+    this.redraws.push(draw);
+    const z = this.add.zone(0, 0, cw, ch).setOrigin(0).setInteractive({ useHandCursor: true });
+    c.add(z);
+    z.on('pointerup', (p) => this.tryBuy(it, afford, p));
   }
 
   tryBuy(it, afford, pointer) {
