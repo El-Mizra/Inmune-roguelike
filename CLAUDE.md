@@ -54,13 +54,14 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
 - **Zonas** (`src/data/zones.js`; 2 pisos por zona, la partida las recorre en orden; `floorLabel()` da "2-1"):
   - **Zona 1, la piel:** S. aureus, S. pyogenes, P. aeruginosa, Candida y HSV-1. Jefes: MRSA y melanoma.
   - **Zona 2, el intestino** (tileset `tiles_gut`, anfitriones `entero`): Salmonella (se esconde en células), E. coli O157:H7 (charcos de toxina Shiga con `spawnHazard`), rotavirus (infecta como el herpes) y Giardia (se adhiere y se blinda). Jefes: Giardia gigante (embiste, se adhiere y dispara en anillo, se divide) y C. difficile (toxinas, nubes y espora invulnerable).
-  - Para añadir una zona: entrada en `ZONES`, tileset y decoración en `sprites.js` (decoración: 6 marcos por zona), 2 entradas en `FLOOR_POOLS` y 2 jefes en `FLOOR_BOSSES`.
+  - **Jefes:** solo en el último piso de cada zona (`isBossFloor`), elegido al azar entre `ZONES[z].bosses` con la semilla de la partida (`bossFor`). Los demás pisos acaban en una sala de salida con portal (`spawnPortal`). `FLOOR_BOSSES` ya no se usa.
+  - Para añadir una zona: entrada en `ZONES`, tileset y decoración en `sprites.js` (decoración: 6 marcos por zona), 2 entradas en `FLOOR_POOLS` y sus jefes en `ZONES[z].bosses`.
 - **Sistemas:** 15 mejoras, enciclopedia y memoria inmunológica entre partidas.
 - **Desbloqueo de células** (`unlock` en `cells.js`, `isUnlocked()`):
   - Neutrófilo: libre desde el principio.
   - Macrófago: completar 1 partida.
   - NK: eliminar 15 viriones de herpes o células infectadas.
-  - T CD8: vencer al MRSA.
+  - T CD8: vencer a cualquier jefe.
   - B: memoria inmunológica nivel 1 contra 2 especies.
 - **Modo de pruebas** (Ajustes → Modo de pruebas): desbloquea todas las células y añade un botón 🧪 (o la tecla T) en la partida. `DebugScene` ofrece invencible, daño x10, ATP infinito, velocidad del juego y de movimiento, curar, eliminar la sala, ir al jefe, siguiente piso y añadir cualquier mejora. Los trucos viven en `run.cheats`.
 - **Accesibilidad para todo público:**

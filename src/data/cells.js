@@ -197,8 +197,8 @@ export const CELLS = {
   tcd8: {
     playable: true,
     unlock: {
-      check: (s) => (s.kills.mrsa || 0) >= 1,
-      text: { es: 'Derrota al jefe MRSA.', en: 'Defeat the MRSA boss.' },
+      check: (s) => ['mrsa', 'melanoma', 'giardiaboss', 'cdiff'].some((id) => (s.kills[id] || 0) >= 1),
+      text: { es: 'Derrota a cualquier jefe.', en: 'Defeat any boss.' },
     },
     texture: 'tcell',
     podColor: 0x93c7ad,

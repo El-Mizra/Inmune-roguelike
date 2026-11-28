@@ -4,8 +4,8 @@ import { Player } from '../entities/Player.js';
 import { CELLS, CELL_ORDER, isUnlocked } from '../data/cells.js';
 import { Enemy } from '../entities/Enemy.js';
 import { MRSABoss, MelanomaBoss, GiardiaBoss, CDiffBoss } from '../entities/Bosses.js';
-import { ZONES, zoneOf, floorLabel } from '../data/zones.js';
-import { ENEMIES, FLOOR_POOLS, FLOOR_BOSSES, CODEX_PATHOGENS } from '../data/enemies.js';
+import { ZONES, zoneOf, floorLabel, TOTAL_FLOORS, isBossFloor, bossFor } from '../data/zones.js';
+import { ENEMIES, FLOOR_POOLS, CODEX_PATHOGENS } from '../data/enemies.js';
 import { UPGRADES, UPGRADE_IDS } from '../data/upgrades.js';
 import { Controls } from '../systems/controls.js';
 import { Save, memoryTier } from '../systems/storage.js';
@@ -63,6 +63,7 @@ export class GameScene extends Phaser.Scene {
     this.floorIndex = this.run.floor;
     this.zone = zoneOf(this.floorIndex);
     this.zoneDef = ZONES[this.zone];
+    this.bossFloor = isBossFloor(this.floorIndex);
     this.hazards = [];
     this.hpMult = 1 + this.floorIndex * 0.3;
     this.floor = generateFloor(this.run.seed + this.floorIndex * 7919, this.floorIndex);
@@ -833,7 +834,11 @@ export class GameScene extends Phaser.Scene {
     for (const id of room.links) this.floor.rooms[id].known = true;
     if (room.cleared || room.active) return;
     if (room.type === 'combat') this.startCombat(room);
-    else if (room.type === 'boss') this.startBoss(room);
+    else if (room.type === 'boss' && !this.bossFloor) {
+      // piso sin jefe: la última sala es la salida, con el portal al siguiente piso
+      room.cleared = true;
+      this.spawnPortal((room.cx + 0.5) * TILE, (room.cy + 0.5) * TILE);
+    } else if (room.type === 'boss') this.startBoss(room);
     else if (room.type === 'treasure' && !room.claimed) {
       room.claimed = true;
       room.cleared = true;
@@ -893,7 +898,7 @@ export class GameScene extends Phaser.Scene {
     this.closeDoors(room);
     Sfx.boss();
     Music.play('boss');
-    const id = FLOOR_BOSSES[Math.min(this.floorIndex, FLOOR_BOSSES.length - 1)];
+    const id = bossFor(this.floorIndex, this.run.seed);
     this.events.emit('banner', t('bossIncoming'), N(ENEMIES[id]));
     this.cameras.main.shake(400, 0.004);
     const x = (room.cx + 0.5) * TILE;
@@ -937,17 +942,22 @@ export class GameScene extends Phaser.Scene {
     const x = (room.cx + 0.5) * TILE;
     const y = (room.cy + 0.5) * TILE;
     this.time.delayedCall(900, () => {
-      const portal = this.physics.add.sprite(x, y, 'portal', 0).setDepth(3).play('portal_spin');
-      portal.body.setCircle(8, 4, 4);
-      portal.body.setImmovable(true);
-      this.floatText(x, y - 22, t('portal'), '#8ee0e0', 4000);
-      let used = false;
-      this.physics.add.overlap(this.player, portal, () => {
-        if (used || this.ending) return;
-        used = true;
-        this.nextFloor();
-      });
+      this.spawnPortal(x, y);
       this.spawnVesicle(x, y + 40);
+    });
+  }
+
+  // Portal (vaso linfático) al siguiente piso
+  spawnPortal(x, y) {
+    const portal = this.physics.add.sprite(x, y, 'portal', 0).setDepth(3).play('portal_spin');
+    portal.body.setCircle(8, 4, 4);
+    portal.body.setImmovable(true);
+    this.floatText(x, y - 22, t('portal'), '#8ee0e0', 4000);
+    let used = false;
+    this.physics.add.overlap(this.player, portal, () => {
+      if (used || this.ending) return;
+      used = true;
+      this.nextFloor();
     });
   }
 
@@ -964,7 +974,7 @@ export class GameScene extends Phaser.Scene {
     if (this.floor.rooms.some((r) => r !== b && !r.cleared)) return;
     b.locked = false;
     this.openDoors(b);
-    this.events.emit('toast', t('bossOpen'));
+    this.events.emit('toast', t(this.bossFloor ? 'bossOpen' : 'exitOpen'));
     Sfx.boss();
   }
 
@@ -1169,7 +1179,7 @@ export class GameScene extends Phaser.Scene {
     this.run.floor += 1;
     this.run.hp = this.player.hp;
     this.run.atp = this.player.atp;
-    if (this.run.floor >= FLOOR_BOSSES.length) {
+    if (this.run.floor >= TOTAL_FLOORS) {
       this.finishRun(true);
       return;
     }

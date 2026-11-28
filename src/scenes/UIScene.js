@@ -312,15 +312,17 @@ export class UIScene extends Phaser.Scene {
     const oy = 12;
     drawPanel(g, ox - 8, oy - 6, 5 * (cw + gap) - gap + 16, 5 * (ch + gap) - gap + 12, { alpha: 0.6 });
     const pos = (r) => [ox + r.gx * (cw + gap), oy + r.gy * (ch + gap)];
-    // pasillos
-    g.lineStyle(2, 0x8f3f4f, 1);
+    // pasillos (rectángulos sólidos: las líneas finas se perdían al escalar)
+    g.fillStyle(0x8f3f4f, 1);
     for (const r of f.rooms) {
       if (!r.visited) continue;
       for (const id of r.links) {
         const o = f.rooms[id];
         const [ax, ay] = pos(r);
         const [bx, by] = pos(o);
-        g.lineBetween(ax + cw / 2, ay + ch / 2, bx + cw / 2, by + ch / 2);
+        const x0 = Math.min(ax, bx) + cw / 2 - 1;
+        const y0 = Math.min(ay, by) + ch / 2 - 1;
+        g.fillRect(x0, y0, Math.abs(bx - ax) + 2, Math.abs(by - ay) + 2);
       }
     }
     for (const r of f.rooms) {
@@ -331,10 +333,15 @@ export class UIScene extends Phaser.Scene {
       if (cur) fill = 0xc7787f;
       g.fillStyle(fill, 1);
       g.fillRect(x, y, cw, ch);
-      g.lineStyle(1, r.visited ? 0xe0a0a3 : 0x6e2c3b, 1);
-      g.strokeRect(x + 0.5, y + 0.5, cw - 1, ch - 1);
+      // borde de 1 px dibujado con 4 rectángulos
+      g.fillStyle(r.visited ? 0xe0a0a3 : 0x8f3f4f, 1);
+      g.fillRect(x, y, cw, 1);
+      g.fillRect(x, y + ch - 1, cw, 1);
+      g.fillRect(x, y, 1, ch);
+      g.fillRect(x + cw - 1, y, 1, ch);
       if (r.type === 'boss') {
-        g.fillStyle(0xff3b3b, 1);
+        // rojo: jefe · cian: salida (portal) en pisos sin jefe
+        g.fillStyle(this.gs.bossFloor ? 0xff3b3b : 0x8ee0e0, 1);
         g.fillRect(x + cw / 2 - 3, y + ch / 2 - 3, 6, 6);
       } else if (r.type === 'treasure') {
         g.fillStyle(0xffd166, 1);
