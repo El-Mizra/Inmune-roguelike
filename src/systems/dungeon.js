@@ -16,6 +16,7 @@ const SIZES = {
   start: [13, 11],
   combat: [21, 15],
   treasure: [13, 11],
+  shop: [13, 11],
   boss: [25, 19],
 };
 const DIRS = [
@@ -55,7 +56,7 @@ const BOSS_LAYOUT = [
 
 export function generateFloor(seed, floorIndex) {
   const R = rng(seed);
-  const target = 7 + floorIndex; // salas totales
+  const target = 8 + Math.min(floorIndex, 3); // salas totales (incluye la tienda)
   const grid = new Map();
   const key = (x, y) => `${x},${y}`;
   const rooms = [];
@@ -106,6 +107,9 @@ export function generateFloor(seed, floorIndex) {
   boss.type = 'boss';
   const treasure = leaves[1] || rooms.filter((r) => r.type === 'combat').sort((a, b) => dist[b.id] - dist[a.id])[0];
   if (treasure) treasure.type = 'treasure';
+  // tienda (ganglio linfático): otra hoja si la hay; si no, una sala de combate
+  const shop = leaves[2] || rooms.filter((r) => r.type === 'combat').sort((a, b) => dist[a.id] - dist[b.id])[0];
+  if (shop) shop.type = 'shop';
   for (const r of rooms) r.depth = dist[r.id];
 
   // --- tiles ---
@@ -205,12 +209,59 @@ export function generateFloor(seed, floorIndex) {
     start: rooms[0],
     boss,
     treasure,
+    shop,
     isFloor: (tx, ty) => tx >= 0 && ty >= 0 && tx < width && ty < height && tiles[ty][tx] >= T.FLOOR,
     // Sala cuyo interior (sin muros) contiene el tile, con margen opcional.
     roomAt(tx, ty, margin = 0) {
       for (const r of rooms) {
         if (tx >= r.x + 1 + margin && tx <= r.x + r.w - 2 - margin && ty >= r.y + 1 + margin && ty <= r.y + r.h - 2 - margin) return r;
       }
+      return null;
+    },
+  };
+}
+
+// Médula ósea: una sola sala tranquila donde empieza cada partida.
+export function generateHub() {
+  const R = rng(99);
+  const w = 21;
+  const h = 15;
+  const width = w + 6;
+  const height = h + 6;
+  const tiles = [];
+  for (let y = 0; y < height; y++) tiles.push(new Array(width).fill(T.VOID));
+  const room = { id: 0, gx: 2, gy: 2, links: [], type: 'start', x: 3, y: 3, w, h, cx: 3 + Math.floor(w / 2), cy: 3 + Math.floor(h / 2), doors: [], depth: 0 };
+  for (let y = room.y; y < room.y + h; y++) {
+    for (let x = room.x; x < room.x + w; x++) {
+      const edge = x === room.x || y === room.y || x === room.x + w - 1 || y === room.y + h - 1;
+      tiles[y][x] = edge ? T.WALL : T.FLOOR;
+    }
+  }
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (tiles[y][x] === T.WALL && y + 1 < height && tiles[y + 1][x] === T.FLOOR) tiles[y][x] = T.FACE;
+    }
+  }
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (tiles[y][x] !== T.FLOOR) continue;
+      const roll = R();
+      tiles[y][x] = roll < 0.6 ? 3 : roll < 0.95 ? 4 : 5;
+    }
+  }
+  return {
+    width,
+    height,
+    tiles,
+    rooms: [room],
+    start: room,
+    boss: null,
+    treasure: null,
+    shop: null,
+    isFloor: (tx, ty) => tx >= 0 && ty >= 0 && tx < width && ty < height && tiles[ty][tx] >= T.FLOOR,
+    roomAt(tx, ty, margin = 0) {
+      const r = room;
+      if (tx >= r.x + 1 + margin && tx <= r.x + r.w - 2 - margin && ty >= r.y + 1 + margin && ty <= r.y + r.h - 2 - margin) return r;
       return null;
     },
   };

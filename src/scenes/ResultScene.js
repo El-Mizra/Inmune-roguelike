@@ -38,7 +38,7 @@ export class ResultScene extends Phaser.Scene {
     const ph = H - py - 74;
     panel(this, px, py, pw, ph, { alpha: 0.9 });
     const total = d.kills.reduce((a, k) => a + k.n, 0);
-    body(this, px + 20, py + 12, `${t('time')}: ${fmtTime(d.time)}    ${t('kills')}: ${total}    ${t('floor')}: ${floorLabel(Math.min(d.floor, TOTAL_FLOORS - 1))}`, 22, COLORS.text);
+    body(this, px + 20, py + 12, `${t('time')}: ${fmtTime(d.time)}    ${t('kills')}: ${total}    ${t('floor')}: ${floorLabel(Math.min(d.floor, TOTAL_FLOORS - 1))}    +${d.citos || 0} ${t('citos')}`, 22, COLORS.text);
 
     // eliminados por especie
     const list = d.kills.filter((k) => ENEMIES[k.id] && !ENEMIES[k.id].hidden || k.id === 'infected').sort((a, b) => b.n - a.n);

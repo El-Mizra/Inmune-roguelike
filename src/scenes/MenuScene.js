@@ -55,7 +55,7 @@ export class MenuScene extends Phaser.Scene {
       body(this, W / 2, H - 58, t('noSaveWarning'), 20, COLORS.gold, { align: 'center', wordWrap: { width: W - 60 } }).setOrigin(0.5, 1);
     }
     const st = Save.stats;
-    body(this, 14, H - 30, `${t('stats')}: ${st.runs}  ·  ${t('wins')}: ${st.wins}`, 20, COLORS.textDim);
+    body(this, 14, H - 30, `${t('stats')}: ${st.runs}  ·  ${t('wins')}: ${st.wins}  ·  ${t('citos')}: ${Save.citos}`, 20, COLORS.textDim);
     body(this, W - 14, H - 30, 'v0.1 · prototipo', 20, COLORS.textDim).setOrigin(1, 0);
 
     this.input.once('pointerdown', () => Sfx.unlock());

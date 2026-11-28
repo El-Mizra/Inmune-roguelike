@@ -31,6 +31,8 @@ export class UIScene extends Phaser.Scene {
     ];
     const small = { fontFamily: FONT_TITLE, fontSize: '8px', color: COLORS.text };
     this.atpText = this.add.text(0, 0, '', small);
+    this.protIcon = this.add.image(18, 82, 'protein', 0).setScale(2).setOrigin(0, 0.5);
+    this.protText = this.add.text(42, 77, '', { ...small, color: '#a8e08a' });
     this.floorText = this.add.text(0, 0, '', { ...small, color: COLORS.textDim }).setOrigin(1, 0);
     this.skillText = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '20px', color: COLORS.text });
     this.bossName = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '22px', color: '#ffd0d0' }).setOrigin(0.5, 1);
@@ -123,7 +125,7 @@ export class UIScene extends Phaser.Scene {
     this.bannerSub.setPosition(W / 2, H * 0.24 + 32);
     this.toast.setPosition(W / 2, H * 0.36);
     this.hint.setPosition(W / 2, H - 70);
-    this.disc.setPosition(14, 84);
+    this.disc.setPosition(14, 106);
     this.pauseZone.setPosition(W - 154 - 50, 10);
     this.debugZone.setPosition(W - 154 - 100, 10);
     // tamaño de los controles táctiles (Ajustes → Tamaño de controles)
@@ -264,7 +266,7 @@ export class UIScene extends Phaser.Scene {
     const s = p.stats;
     const g = this.hud;
     g.clear();
-    drawPanel(g, 6, 6, 224, 70, { alpha: 0.75 });
+    drawPanel(g, 6, 6, 224, 92, { alpha: 0.75 });
     const x = 36;
     const seg = (y, n, max, fill, empty) => {
       const w = Math.min(16, Math.floor(184 / Math.max(1, max)) - 2);
@@ -287,7 +289,10 @@ export class UIScene extends Phaser.Scene {
     g.fillRect(x, 58, Math.round((136 * p.atp) / s.maxAtp), 2);
     this.atpText.setText(`${Math.floor(p.atp)}`);
     this.atpText.setPosition(x + 142, 60);
-    this.floorText.setText(`${t('floor')} ${floorLabel(this.gs.floorIndex)}`);
+    // fila 4: proteínas (en la médula ósea, citocinas)
+    this.protText.setText(this.gs.isHub ? `${t('citos')}: ${Save.citos}` : `${this.gs.run.proteins}`);
+    this.floorText.setText(this.gs.isHub ? t('marrow') : `${t('floor')} ${floorLabel(this.gs.floorIndex)}`);
+    this.protIcon.setVisible(!this.gs.isHub);
 
     // indicador de habilidad (teclado)
     const gt = this.gs.gt;

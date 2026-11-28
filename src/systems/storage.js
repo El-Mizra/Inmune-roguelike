@@ -21,6 +21,8 @@ function defaults() {
       stickSize: 'normal',
     },
     codex: {}, // id -> true cuando se ha descubierto
+    citos: 0, // citocinas: moneda entre partidas (médula ósea)
+    meta: {}, // niveles de mejoras permanentes compradas en la médula
     kills: {}, // id de especie -> muertes acumuladas entre partidas
     runs: 0,
     tutorialDone: false,
@@ -106,6 +108,26 @@ export const Save = {
     save();
   },
   // Borra enciclopedia, memoria, partidas y desbloqueos; conserva los ajustes.
+  get citos() {
+    return data.citos || 0;
+  },
+  addCitos(n) {
+    data.citos = Math.max(0, (data.citos || 0) + n);
+    save();
+  },
+  metaLevel(id) {
+    return (data.meta || {})[id] || 0;
+  },
+  buyMeta(id) {
+    data.meta = data.meta || {};
+    data.meta[id] = (data.meta[id] || 0) + 1;
+    save();
+  },
+  // vacuna: memoria inmunológica nivel 1 sin haber pasado la infección
+  vaccinate(id) {
+    data.kills[id] = Math.max(data.kills[id] || 0, MEMORY_TIERS[0].kills);
+    save();
+  },
   resetProgress() {
     const settings = data.settings;
     data = defaults();

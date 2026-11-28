@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { generateFloor, TILE, SOLID } from '../systems/dungeon.js';
+import { generateFloor, generateHub, TILE, SOLID } from '../systems/dungeon.js';
+import { HELPERS, MAX_HELPERS } from '../data/shop.js';
 import { Player } from '../entities/Player.js';
 import { CELLS, CELL_ORDER, isUnlocked } from '../data/cells.js';
 import { Enemy } from '../entities/Enemy.js';
@@ -36,16 +37,25 @@ const BURST_COLORS = {
 const ENGULFABLE = new Set(['saureus', 'spyogenes', 'paeruginosa', 'calbicans', 'hsv1']);
 
 export function newRun(cellId) {
-  return {
+  const run = {
     cellId,
-    floor: 0,
+    floor: -1, // -1 = médula ósea (sala de inicio con tienda)
     upgrades: [],
     hp: null,
     atp: null,
     kills: {},
     elapsed: 0,
     seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0,
+    proteins: 15 * Save.metaLevel('startProt'),
+    helpers: [],
   };
+  // mejora permanente "Célula preactivada": empieza con una molécula al azar
+  if (Save.metaLevel('startUp')) {
+    const type = CELLS[cellId].weapon.type;
+    const pool = UPGRADE_IDS.filter((id) => !UPGRADES[id].only || UPGRADES[id].only === type);
+    run.upgrades.push(pool[Math.floor(Math.random() * pool.length)]);
+  }
+  return run;
 }
 
 export class GameScene extends Phaser.Scene {
@@ -66,7 +76,11 @@ export class GameScene extends Phaser.Scene {
     this.bossFloor = isBossFloor(this.floorIndex);
     this.hazards = [];
     this.hpMult = 1 + this.floorIndex * 0.3;
-    this.floor = generateFloor(this.run.seed + this.floorIndex * 7919, this.floorIndex);
+    this.isHub = this.floorIndex < 0;
+    // partidas guardadas antes de existir la tienda
+    this.run.proteins = this.run.proteins || 0;
+    this.run.helpers = this.run.helpers || [];
+    this.floor = this.isHub ? generateHub() : generateFloor(this.run.seed + this.floorIndex * 7919, this.floorIndex);
     this.currentRoom = this.floor.start;
     this.activeRoom = null;
     this.boss = null;
@@ -99,7 +113,7 @@ export class GameScene extends Phaser.Scene {
     s.visited = true;
     s.cleared = true;
     // guardado al empezar el piso: si se sale, se retoma desde aquí
-    Save.saveRun(this.run);
+    if (!this.isHub) Save.saveRun(this.run);
     // tutorial en la primera partida (se puede saltar)
     this.tut = this.floorIndex === 0 && !Save.tutorialDone ? { step: -1, x: this.player.x, y: this.player.y } : null;
     for (const id of s.links) this.floor.rooms[id].known = true;
@@ -147,6 +161,11 @@ export class GameScene extends Phaser.Scene {
     this.podG = this.add.graphics().setDepth(9);
     this.allies = [];
     this.scatterDecor();
+    this.vendors = [];
+    this.nextLockHint = 0;
+    this.helperObjs = [];
+    for (const h of this.run.helpers) this.addHelper(h, true);
+    if (this.isHub) this.setupHub();
     // partículas ambientales: proteínas y citocinas flotando en el líquido intersticial
     this.ambient = this.add.particles(0, 0, 'pixel', {
       x: { min: 0, max: map.widthInPixels },
@@ -184,7 +203,8 @@ export class GameScene extends Phaser.Scene {
     if (!this.scene.isActive('UI')) this.scene.launch('UI');
     else this.scene.get('UI').events.emit('floorchanged');
     this.time.delayedCall(250, () => {
-      this.events.emit('banner', `${t('zone')} ${floorLabel(this.floorIndex)}`, L(this.zoneDef.name));
+      if (this.isHub) this.events.emit('banner', t('marrow'), t('marrowSub'));
+      else this.events.emit('banner', `${t('zone')} ${floorLabel(this.floorIndex)}`, L(this.zoneDef.name));
       if (this.tut) this.time.delayedCall(2400, () => this.setTutStep(0));
       else if (this.floorIndex === 0) this.events.emit('hint', Save.isTouch ? t('controlsTouch') : t('controlsPc'));
     });
@@ -220,6 +240,8 @@ export class GameScene extends Phaser.Scene {
 
     this.updateNets();
     this.updateHazards();
+    this.updateVendors();
+    this.updateHelpers(dt);
     this.updatePickups(dt);
     this.drawShadows();
     this.updateRooms();
@@ -659,6 +681,9 @@ export class GameScene extends Phaser.Scene {
     const r = Math.random();
     if (r < 0.07) this.dropPickup('glucose', e.x, e.y);
     else if (r < 0.095) this.dropPickup('heal', e.x, e.y);
+    // proteínas: moneda de la tienda del ganglio linfático
+    const n = e.def.boss ? 10 : Math.random() < 0.55 ? 1 : 0;
+    for (let i = 0; i < n; i++) this.dropPickup('protein', e.x + Phaser.Math.Between(-12, 12), e.y + Phaser.Math.Between(-12, 12));
   }
 
   telegraph(x, y, cb, room) {
@@ -839,6 +864,13 @@ export class GameScene extends Phaser.Scene {
       room.cleared = true;
       this.spawnPortal((room.cx + 0.5) * TILE, (room.cy + 0.5) * TILE);
     } else if (room.type === 'boss') this.startBoss(room);
+    else if (room.type === 'shop' && !room.claimed) {
+      // ganglio linfático: tienda con una célula dendrítica
+      room.claimed = true;
+      room.cleared = true;
+      this.spawnVendor((room.cx + 0.5) * TILE, (room.cy - 1 + 0.5) * TILE, 'dendritic', 'node', t('shopNode'));
+      this.checkBossUnlock();
+    }
     else if (room.type === 'treasure' && !room.claimed) {
       room.claimed = true;
       room.cleared = true;
@@ -931,6 +963,10 @@ export class GameScene extends Phaser.Scene {
         this.dropPickup('heal', p.x, p.y + 14);
       }
     }
+    if (this.hasHelper('platelet') && !this.player.dead) {
+      this.player.heal(1);
+      this.floatText(p.x, p.y - 28, '+1', '#e8b8c8');
+    }
     if (room.type === 'boss') this.onBossRoomCleared(room);
   }
 
@@ -945,6 +981,166 @@ export class GameScene extends Phaser.Scene {
       this.spawnPortal(x, y);
       this.spawnVesicle(x, y + 40);
     });
+  }
+
+  // ------------------------------------------------------------------
+  // Médula ósea, vendedores y acompañantes
+  setupHub() {
+    const r = this.floor.start;
+    const cx = (r.cx + 0.5) * TILE;
+    const cy = (r.cy + 0.5) * TILE;
+    this.player.body.reset(cx, cy + 3 * TILE);
+    this.spawnVendor(cx - 6 * TILE, cy - TILE, 'stemcell', 'marrow', t('vendorStem'));
+    this.spawnVendor(cx + 6 * TILE, cy - TILE, 'dendritic', 'vaccine', t('vendorVax'));
+    this.spawnPortal(cx, cy - 4 * TILE);
+    this.add
+      .text(cx, cy - 4 * TILE - 20, t('enterInfection'), { fontFamily: '"VT323", monospace', fontSize: '12px', color: '#8ee0e0', stroke: '#1a0710', strokeThickness: 3 })
+      .setOrigin(0.5)
+      .setDepth(20)
+      .setResolution(3);
+  }
+
+  spawnVendor(x, y, texture, vendor, label) {
+    const v = this.physics.add.sprite(x, y, texture, 0).setDepth(7).play(`${texture}_idle`);
+    v.body.setCircle(9, v.width / 2 - 9, v.height / 2 - 9);
+    v.body.setImmovable(true);
+    v.vendor = vendor;
+    this.add
+      .text(x, y - 20, label, { fontFamily: '"VT323", monospace', fontSize: '12px', color: '#ffd166', stroke: '#1a0710', strokeThickness: 3 })
+      .setOrigin(0.5)
+      .setDepth(20)
+      .setResolution(3);
+    this.physics.add.overlap(this.player, v, () => {
+      if (v.blocked || this.ending) return;
+      v.blocked = true; // no se reabre hasta que te alejes
+      this.openShop(vendor);
+    });
+    this.vendors = this.vendors || [];
+    this.vendors.push(v);
+  }
+
+  updateVendors() {
+    for (const v of this.vendors || []) {
+      if (v.blocked && Phaser.Math.Distance.Between(v.x, v.y, this.player.x, this.player.y) > 36) v.blocked = false;
+    }
+  }
+
+  openShop(vendor) {
+    if (this.ending || !this.scene.isActive('Game')) return;
+    this.mouseFire = false;
+    Controls.reset();
+    this.scene.pause();
+    this.scene.launch('Shop', { vendor });
+  }
+
+  // Compra en el ganglio linfático (el precio ya se descontó)
+  shopBuy(item) {
+    const p = this.player;
+    if (item.helper) return this.addHelper(item.helper);
+    if (item.id === 'platelets') p.heal(2);
+    else if (item.id === 'glucose') p.atp = p.stats.maxAtp;
+    else if (item.id === 'membrane') p.armor = p.stats.maxArmor;
+    else if (item.id === 'molecule') {
+      const type = p.cell.weapon.type;
+      const pool = UPGRADE_IDS.filter((id) => !this.run.upgrades.includes(id) && (!UPGRADES[id].only || UPGRADES[id].only === type));
+      if (pool.length) {
+        const id = Phaser.Utils.Array.GetRandom(pool);
+        p.addUpgrade(id);
+        Save.discover(`up_${id}`);
+        this.events.emit('toast', `+ ${L(UPGRADES[id].name)}`);
+      }
+    }
+  }
+
+  hasHelper(id) {
+    return this.run.helpers.includes(id);
+  }
+
+  addHelper(id, fromSave = false) {
+    if (!fromSave) {
+      if (this.run.helpers.length >= MAX_HELPERS || this.hasHelper(id)) return;
+      this.run.helpers.push(id);
+    }
+    const p = this.player;
+    this.helperObjs = this.helperObjs || [];
+    if (id === 'complement') {
+      // dos esferas orbitando
+      for (let i = 0; i < 2; i++) {
+        const o = this.add.image(p.x, p.y, 'h_orb').setDepth(11);
+        o.helper = id;
+        o.slot = i;
+        this.helperObjs.push(o);
+      }
+      return;
+    }
+    const tex = HELPERS[id].texture;
+    const o = this.add.sprite(p.x, p.y, tex, 0).setDepth(11).play(`${tex}_idle`);
+    o.helper = id;
+    o.next = this.gt + 1500;
+    this.helperObjs.push(o);
+  }
+
+  updateHelpers(dt) {
+    const objs = this.helperObjs || [];
+    if (!objs.length) return;
+    const p = this.player;
+    const followers = objs.filter((o) => o.helper !== 'complement');
+    followers.forEach((o, i) => {
+      // siguen al jugador por detrás, uno a cada lado
+      const a = Math.atan2(-p.aim.y, -p.aim.x) + (i ? 0.7 : -0.7);
+      const tx = p.x + Math.cos(a) * 18;
+      const ty = p.y + Math.sin(a) * 18 - 4;
+      o.x += (tx - o.x) * Math.min(1, dt * 0.008);
+      o.y += (ty - o.y) * Math.min(1, dt * 0.008);
+    });
+    const room = this.activeRoom;
+    const targets = this.enemies.getChildren().filter((e) => e.active && !e.dying && (!room || e.room === room));
+    for (const o of objs) {
+      if (o.helper === 'complement') {
+        const a = this.gt * 0.004 + o.slot * Math.PI;
+        o.x = p.x + Math.cos(a) * 22;
+        o.y = p.y + Math.sin(a) * 22;
+        for (const e of targets) {
+          if (Phaser.Math.Distance.Between(o.x, o.y, e.x, e.y) > e.radius + 4) continue;
+          if (this.gt < (e.orbHitAt || 0)) continue;
+          e.orbHitAt = this.gt + 400;
+          e.takeDamage(2 * p.damageMultiplier(e.def, e.id), 'ally');
+        }
+        for (const b of this.enemyBullets.getChildren()) {
+          if (b.active && Phaser.Math.Distance.Between(o.x, o.y, b.x, b.y) < 6) this.killBullet(b);
+        }
+      } else if (o.helper === 'dendritic' && this.gt >= o.next && room) {
+        o.next = this.gt + 3000;
+        let best = null;
+        let bd = 160;
+        for (const e of targets) {
+          const d = Phaser.Math.Distance.Between(o.x, o.y, e.x, e.y);
+          if (d < bd) {
+            bd = d;
+            best = e;
+          }
+        }
+        if (best) {
+          best.opsonize(3000);
+          const g = this.add.graphics().setDepth(11);
+          g.lineStyle(1, 0xe8c898, 0.9);
+          g.lineBetween(o.x, o.y, best.x, best.y);
+          this.tweens.add({ targets: g, alpha: 0, duration: 300, onComplete: () => g.destroy() });
+        }
+      } else if (o.helper === 'mast' && this.gt >= o.next && room) {
+        const near = targets.filter((e) => Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y) < 80);
+        if (near.length) {
+          o.next = this.gt + 6000;
+          for (const e of near) {
+            e.slowUntil = this.gt + 2000;
+            e.slowFactor = 0.5;
+          }
+          const ring = this.add.circle(p.x, p.y, 6).setStrokeStyle(2, 0xc48ad6, 0.9).setDepth(11);
+          this.tweens.add({ targets: ring, radius: 80, alpha: 0, duration: 450, onComplete: () => ring.destroy() });
+          this.floatText(o.x, o.y - 10, this.lang === 'es' ? 'Histamina' : 'Histamine', '#e8b0ff');
+        }
+      }
+    }
   }
 
   // Portal (vaso linfático) al siguiente piso
@@ -964,13 +1160,14 @@ export class GameScene extends Phaser.Scene {
   // La sala del jefe permanece sellada hasta que se limpian todas las demás.
   lockBossRoom() {
     const b = this.floor.boss;
+    if (!b) return;
     b.locked = true;
     b.doorSprites = b.doors.map((d) => this.doors.create((d.x + 0.5) * TILE, (d.y + 0.5) * TILE, 'door', 0).setDepth(4).setTint(0x9a7ad8));
   }
 
   checkBossUnlock() {
     const b = this.floor.boss;
-    if (!b.locked) return;
+    if (!b || !b.locked) return;
     if (this.floor.rooms.some((r) => r !== b && !r.cleared)) return;
     b.locked = false;
     this.openDoors(b);
@@ -981,7 +1178,7 @@ export class GameScene extends Phaser.Scene {
   // Aviso al acercarse a la puerta sellada del jefe
   bossLockHint() {
     const b = this.floor.boss;
-    if (!b.locked || this.gt < (this.nextLockHint || 0)) return;
+    if (!b || !b.locked || this.gt < (this.nextLockHint || 0)) return;
     const p = this.player;
     for (const d of b.doors) {
       if (Phaser.Math.Distance.Between(p.x, p.y, (d.x + 0.5) * TILE, (d.y + 0.5) * TILE) < 40) {
@@ -1038,6 +1235,12 @@ export class GameScene extends Phaser.Scene {
     if (!it.active || it.collected) return;
     it.collected = true;
     const p = this.player;
+    if (it.kind === 'protein') {
+      this.run.proteins += 1;
+      Sfx.pickup();
+      it.destroy();
+      return;
+    }
     if (it.kind === 'glucose') {
       p.addAtp(35);
       this.floatText(p.x, p.y - 14, '+ATP', '#ffe46b');
@@ -1120,7 +1323,7 @@ export class GameScene extends Phaser.Scene {
 
   openOverlay(key) {
     if (this.ending || !this.scene.isActive('Game')) return;
-    if (['Choice', 'Pause', 'Debug'].some((k) => this.scene.isActive(k))) return;
+    if (['Choice', 'Pause', 'Debug', 'Shop'].some((k) => this.scene.isActive(k))) return;
     this.mouseFire = false;
     Controls.reset();
     this.scene.pause();
@@ -1160,6 +1363,7 @@ export class GameScene extends Phaser.Scene {
       this.clearRoom(r);
     }
     const b = this.floor.boss;
+    if (!b) return; // médula ósea: no hay jefe
     if (b.locked) {
       b.locked = false;
       this.openDoors(b);
@@ -1198,6 +1402,15 @@ export class GameScene extends Phaser.Scene {
 
   finishRun(won) {
     Music.stop();
+    if (this.isHub) {
+      // salir desde la médula ósea no cuenta como partida
+      this.cameras.main.fadeOut(300, 18, 6, 12);
+      this.cameras.main.once('camerafadeoutcomplete', () => {
+        this.scene.stop('UI');
+        this.scene.start('Menu');
+      });
+      return;
+    }
     Save.clearRun();
     const lockedBefore = CELL_ORDER.filter((id) => CELLS[id].playable && !isUnlocked(id));
     const summary = Object.entries(this.run.kills).map(([id, n]) => {
@@ -1208,7 +1421,13 @@ export class GameScene extends Phaser.Scene {
     for (const s of summary) s.after = memoryTier(s.id);
     Save.endRun(won);
     const unlocked = lockedBefore.filter((id) => isUnlocked(id));
-    const data = { won, time: this.run.elapsed, kills: summary, floor: this.run.floor, upgrades: this.run.upgrades.slice(), unlocked };
+    // citocinas para la médula ósea: también se ganan al perder
+    const totalKills = Object.values(this.run.kills).reduce((a, b) => a + b, 0);
+    const bossKills = ['mrsa', 'melanoma', 'giardiaboss', 'cdiff'].reduce((a, id) => a + (this.run.kills[id] || 0), 0);
+    const floorsDone = won ? TOTAL_FLOORS : Math.max(0, this.run.floor);
+    const citos = totalKills + 20 * floorsDone + 40 * bossKills;
+    Save.addCitos(citos);
+    const data = { won, time: this.run.elapsed, kills: summary, floor: this.run.floor, upgrades: this.run.upgrades.slice(), unlocked, citos };
     this.cameras.main.fadeOut(500, 18, 6, 12);
     this.cameras.main.once('camerafadeoutcomplete', () => {
       this.scene.stop('UI');

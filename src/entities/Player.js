@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { CELLS } from '../data/cells.js';
 import { UPGRADES } from '../data/upgrades.js';
-import { memoryBonus } from '../systems/storage.js';
+import { memoryBonus, Save } from '../systems/storage.js';
 import { Sfx } from '../systems/sfx.js';
 
 // Construye las estadísticas del jugador a partir de la célula base y las
@@ -23,6 +23,11 @@ export function buildStats(cellId, upgradeIds) {
     skillDuration: cell.skill.duration,
   };
   for (const [tag, v] of Object.entries(cell.bonus || {})) s.bonus[tag] += v;
+  // mejoras permanentes compradas en la médula ósea
+  s.maxHp += Save.metaLevel('hp');
+  s.maxAtp += 15 * Save.metaLevel('atp');
+  s.atpRegen *= 1 + 0.1 * Save.metaLevel('atp');
+  s.maxArmor += Save.metaLevel('armor');
   for (const id of upgradeIds) UPGRADES[id].apply(s, null);
   return s;
 }

@@ -25,6 +25,6 @@ export const bossFor = (floor, seed) => {
   const list = ZONES[zoneOf(floor)].bosses;
   return list[((seed >>> 0) + zoneOf(floor) * 7919) % list.length];
 };
-export const zoneOf = (floor) => Math.min(ZONES.length - 1, Math.floor(floor / FLOORS_PER_ZONE));
+export const zoneOf = (floor) => Math.max(0, Math.min(ZONES.length - 1, Math.floor(floor / FLOORS_PER_ZONE)));
 // "1-1", "1-2", "2-1"...
 export const floorLabel = (floor) => `${Math.floor(floor / FLOORS_PER_ZONE) + 1}-${(floor % FLOORS_PER_ZONE) + 1}`;

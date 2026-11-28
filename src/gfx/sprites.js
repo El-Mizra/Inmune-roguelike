@@ -545,11 +545,11 @@ function drawDecor(p, f) {
       for (let x = 0; x < 16; x++) p.set(x, 5 + k * 3 + Math.round(Math.sin(x * 0.7 + k) * 1), k === 1 ? '#a8606c' : '#8c4c5a');
     }
   } else if (f === 3) {
-    // eritrocitos (discos bicóncavos) en fila, como dentro de un capilar
-    p.rect(0, 5, 16, 6, '#5a1a28');
-    for (const x of [3, 8, 13]) {
-      p.disc(x, 8, 2.4, '#b8303e');
-      p.set(x, 8, '#8a1f2c');
+    // capilar con eritrocitos (tonos apagados para no confundirse con disparos)
+    p.rect(0, 6, 16, 4, '#55202c');
+    for (const x of [4, 11]) {
+      p.ellipse(x, 8, 2.2, 1.6, '#7a2a36');
+      p.set(x, 8, '#64222e');
     }
   } else if (f === 4) {
     // mastocito: lleno de gránulos de histamina
@@ -664,6 +664,54 @@ export function generateTextures(scene) {
   makeTexture(scene, 'seed', 8, 8, 1, orb(['#2a1208', '#4f2a14', '#77421f', '#c08050'], 3, 8));
 
   makeTexture(scene, 'glucose', 9, 9, 2, drawGlucose);
+  // proteína: cadena de aminoácidos (moneda dentro de la partida)
+  makeTexture(scene, 'protein', 9, 7, 2, (p, f) => {
+    const c = ['#7ac07a', '#a8e08a', '#e0ff9a'];
+    const pts = f ? [[1, 4], [4, 2], [7, 4]] : [[1, 3], [4, 4], [7, 2]];
+    p.line(pts[0][0], pts[0][1], pts[1][0], pts[1][1], '#4a7a4a');
+    p.line(pts[1][0], pts[1][1], pts[2][0], pts[2][1], '#4a7a4a');
+    pts.forEach(([x, y], i) => p.disc(x + 0.5, y + 0.5, 1.4, c[i]));
+    p.outline(PAL.outline);
+  });
+  // vendedores: célula madre (médula ósea) y célula dendrítica (vacunas / ganglio)
+  makeTexture(scene, 'stemcell', 22, 22, 2, (p, f) => {
+    p.blob(11, 11, 8.5 + (f ? 0.4 : 0), ['#7a5a8a', '#a888b8', '#d4bce0', '#f4ecff'], wob(f, 0.04, 5));
+    p.blob(11, 11.5, 5.5, ['#3a2a6a', '#54449a', '#7a6ac0']);
+    p.set(9, 9, '#ffe46b');
+    p.set(14, 13, '#ffe46b');
+    p.outline(PAL.outline);
+  });
+  makeTexture(scene, 'dendritic', 24, 24, 2, (p, f) => {
+    const arms = 7;
+    for (let i = 0; i < arms; i++) {
+      const a = (i / arms) * Math.PI * 2 + (f ? 0.12 : 0);
+      p.line(12, 12, 12 + Math.cos(a) * 11, 12 + Math.sin(a) * 11, '#c9a070');
+      p.line(12 + Math.cos(a), 12 + Math.sin(a), 12 + Math.cos(a) * 10, 12 + Math.sin(a) * 10 + 1, '#e8c898');
+    }
+    p.blob(12, 12, 5.5, ['#9a7048', '#c9a070', '#e8c898', '#fff0d0']);
+    p.disc(12, 12.5, 2.4, '#4e2a44');
+    p.outline(PAL.outline);
+  });
+  // acompañantes
+  makeTexture(scene, 'h_platelet', 9, 7, 2, (p, f) => {
+    p.ellipse(4.5, 3.5, 4 - (f ? 0.3 : 0), 2.6, '#e8b8c8');
+    p.speckle('#a86080', 3, rng(5));
+    p.outline(PAL.outline);
+  });
+  makeTexture(scene, 'h_dendritic', 12, 12, 2, (p, f) => {
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + (f ? 0.2 : 0);
+      p.line(6, 6, 6 + Math.cos(a) * 5.5, 6 + Math.sin(a) * 5.5, '#e8c898');
+    }
+    p.disc(6, 6, 2.6, '#c9a070');
+    p.outline(PAL.outline);
+  });
+  makeTexture(scene, 'h_orb', 7, 7, 1, orb(['#8a6a10', '#d0a830', '#ffe46b', '#ffffff'], 2.6, 7));
+  makeTexture(scene, 'h_mast', 11, 11, 2, (p, f) => {
+    p.blob(5.5, 5.5, 4.4 + (f ? 0.3 : 0), ['#5a3a7a', '#7a4a8a', '#a070b8', '#d0a8e8']);
+    p.speckle('#e8b0ff', 6, rng(9));
+    p.outline(PAL.outline);
+  });
   makeTexture(scene, 'heal', 9, 9, 2, drawHeal);
   makeTexture(scene, 'spawn', 14, 14, 4, drawSpawn);
   makeTexture(scene, 'door', 16, 16, 2, drawDoor);
@@ -721,6 +769,12 @@ export function createAnimations(scene) {
   anim('melanoma_idle', 'melanoma', [0, 1], 2);
   anim('tumornode_idle', 'tumornode', [0, 1], 3);
   anim('glucose_idle', 'glucose', [0, 1], 3);
+  anim('protein_idle', 'protein', [0, 1], 4);
+  anim('stemcell_idle', 'stemcell', [0, 1], 2);
+  anim('dendritic_idle', 'dendritic', [0, 1], 2);
+  anim('h_platelet_idle', 'h_platelet', [0, 1], 3);
+  anim('h_dendritic_idle', 'h_dendritic', [0, 1], 3);
+  anim('h_mast_idle', 'h_mast', [0, 1], 3);
   anim('heal_idle', 'heal', [0, 1], 3);
   anim('spawn_blink', 'spawn', [0, 1, 2, 3], 10);
   anim('portal_spin', 'portal', [0, 1, 2, 3], 8);
