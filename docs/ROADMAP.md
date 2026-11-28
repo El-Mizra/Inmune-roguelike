@@ -20,7 +20,7 @@ Objetivo: un juego estilo *Soul Knight* que se juegue igual de bien en **celular
 ## Fase 3. Calidad
 - [ ] Arte hecho a mano: hojas de sprites con animación de caminar, atacar y morir (Aseprite o LibreSprite) que reemplacen las texturas generadas en `src/gfx/sprites.js` usando la misma clave.
 - [ ] Música compuesta por zona y mezcla de volumen (música y efectos por separado en Ajustes).
-- [ ] Tutorial breve en la primera partida.
+- [x] Tutorial opcional (pasos guiados en la médula y el primer piso, más consejos durante la partida).
 - [ ] Guardado en la nube (opcional, más adelante).
 
 ## Fase 4. Apps nativas

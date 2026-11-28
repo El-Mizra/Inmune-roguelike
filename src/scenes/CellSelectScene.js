@@ -89,17 +89,32 @@ export class CellSelectScene extends Phaser.Scene {
       body(this, px + 16, py + ph - 34, `${t('unlockReq')}: ${L(c.unlock.text)}`, 22, COLORS.gold, wrap);
     }
 
-    button(this, W / 2 - 150, H - 36, 220, 44, t('back'), () => this.scene.start('Menu'), { size: 11 });
+    button(this, W / 2 - 230, H - 36, 200, 44, t('back'), () => this.scene.start('Menu'), { size: 11 });
+    // empezar con tutorial (se recuerda la elección para las siguientes partidas)
+    const tut = Save.wantsTutorial;
     button(
       this,
-      W / 2 + 150,
+      W / 2,
       H - 36,
-      220,
+      210,
+      44,
+      t(tut ? 'tutOn' : 'tutOff'),
+      () => {
+        Save.setSetting('tutorial', !tut);
+        this.scene.restart({ selected: this.selected });
+      },
+      { size: 10, selected: tut },
+    );
+    button(
+      this,
+      W / 2 + 230,
+      H - 36,
+      200,
       44,
       t('start'),
       () => {
         this.cameras.main.fadeOut(250, 18, 6, 12);
-        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Game', { run: newRun(this.selected) }));
+        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('Game', { run: newRun(this.selected, Save.wantsTutorial) }));
       },
       { size: 12, enabled: isUnlocked(this.selected) },
     );

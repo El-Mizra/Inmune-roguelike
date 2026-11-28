@@ -67,7 +67,9 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
 - **Accesibilidad para todo público:**
   - Nombres sencillos de patógenos por defecto (`simpleName` en `enemies.js`; usa `N(def)` de `i18n.js` para mostrarlos). En Ajustes → Nombres se cambia a científicos.
   - `t()` usa la variante `<clave>_simple` si existe.
-  - Tutorial de 4 pasos en la primera partida (`setTutStep`/`updateTutorial` en `GameScene`, panel en `UIScene`; se guarda con `Save.tutorialDone`).
+  - **Tutorial opcional:** botón "Tutorial: Sí/No" en la selección de célula (`Save.settings.tutorial`, que recuerda la elección; si nunca se ha tocado, solo se activa hasta completar el primero: `Save.wantsTutorial`). La partida lo guarda en `run.tutorial`.
+    - Pasos guiados (`TUT_STEPS` en `GameScene`): en la médula ósea, moverse, la médula y sus tiendas, y el portal; en el primer piso, atacar, la habilidad, los indicadores y salir de la sala. Los pasos `info` avanzan al tocar el cuadro o con Enter. "Saltar" apaga el tutorial de esa partida.
+    - Consejos de una vez por partida (`tip(id)` en `GameScene`, textos `tip_<id>` en `i18n.js`, registro en `run.tips`): puertas cerradas, daño, proteínas, objetos, sala limpia, vesícula, ganglio, puerta sellada, portal de salida, jefe, enciclopedia, memoria y zona nueva. En `UIScene` esperan su turno en `tipQueue` y se cierran solos o al tocarlos.
   - Las cartas de mejora muestran primero el efecto.
 - **Estructura de piso:** la sala del jefe está sellada hasta limpiar todas las demás (`lockBossRoom`/`checkBossUnlock`). Las mejoras se eligen al recoger una vesícula en el centro de la sala de mejora y tras el jefe (`spawnVesicle`).
 - **Médula ósea y tiendas** (`src/data/shop.js`, `ShopScene`):

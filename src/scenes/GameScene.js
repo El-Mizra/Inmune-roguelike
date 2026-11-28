@@ -36,7 +36,21 @@ const BURST_COLORS = {
 // microbios lo bastante pequeños para ser fagocitados
 const ENGULFABLE = new Set(['saureus', 'spyogenes', 'paeruginosa', 'calbicans', 'hsv1']);
 
-export function newRun(cellId) {
+// Pasos del tutorial guiado. En la médula ósea: moverse → la médula y sus tiendas → portal.
+// En el primer piso: atacar → habilidad → indicadores → salir de la sala.
+// Los pasos `info` avanzan al tocar el cuadro (o con Enter); los demás, al hacer la acción.
+const TUT_STEPS = [
+  { id: 'move', device: true },
+  { id: 'marrow', info: true },
+  { id: 'portal' },
+  { id: 'attack', device: true },
+  { id: 'skill', device: true },
+  { id: 'hud', info: true },
+  { id: 'rooms' },
+];
+const TUT_FLOOR_START = TUT_STEPS.findIndex((st) => st.id === 'attack');
+
+export function newRun(cellId, tutorial = false) {
   const run = {
     cellId,
     floor: -1, // -1 = médula ósea (sala de inicio con tienda)
@@ -48,6 +62,9 @@ export function newRun(cellId) {
     seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0,
     proteins: 15 * Save.metaLevel('startProt'),
     helpers: [],
+    // tutorial guiado + consejos durante la partida (se elige al escoger célula)
+    tutorial,
+    tips: {},
   };
   // mejora permanente "Célula preactivada": empieza con una molécula al azar
   if (Save.metaLevel('startUp')) {
@@ -117,8 +134,10 @@ export class GameScene extends Phaser.Scene {
     // al empezar una partida nueva (médula ósea) se descarta la guardada anterior
     if (this.isHub) Save.clearRun();
     else Save.saveRun(this.run);
-    // tutorial en la primera partida (se puede saltar)
-    this.tut = this.floorIndex === 0 && !Save.tutorialDone ? { step: -1, x: this.player.x, y: this.player.y } : null;
+    // tutorial guiado: empieza en la médula ósea y sigue en el primer piso (se puede saltar)
+    this.run.tips = this.run.tips || {};
+    const guided = this.run.tutorial && !this.run.tutGuided && (this.isHub || this.floorIndex === 0);
+    this.tut = guided ? { step: -1, first: this.isHub ? 0 : TUT_FLOOR_START } : null;
     for (const id of s.links) this.floor.rooms[id].known = true;
 
     // --- colisiones ---
@@ -184,7 +203,7 @@ export class GameScene extends Phaser.Scene {
     }).setDepth(15);
 
     // --- entrada (teclado y ratón) ---
-    this.keys = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,ESC,J,K,E,P,T');
+    this.keys = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,ESC,J,K,E,P,T,ENTER');
     this.input.mouse?.disableContextMenu();
     this.input.on('pointerdown', (p) => {
       if (p.wasTouch) return;
@@ -208,8 +227,10 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(250, () => {
       if (this.isHub) this.events.emit('banner', t('marrow'), t('marrowSub'));
       else this.events.emit('banner', `${t('zone')} ${floorLabel(this.floorIndex)}`, L(this.zoneDef.name));
-      if (this.tut) this.time.delayedCall(2400, () => this.setTutStep(0));
-      else if (this.floorIndex === 0) this.events.emit('hint', Save.isTouch ? t('controlsTouch') : t('controlsPc'));
+      if (this.tut) this.time.delayedCall(2400, () => this.setTutStep(this.tut.first));
+      else if (this.floorIndex === 0 && !this.run.tutorial) this.events.emit('hint', Save.isTouch ? t('controlsTouch') : t('controlsPc'));
+      // consejo al llegar a una zona nueva del cuerpo
+      if (this.floorIndex > 0 && zoneOf(this.floorIndex) !== zoneOf(this.floorIndex - 1)) this.time.delayedCall(2600, () => this.tip('zone'));
     });
   }
 
@@ -680,7 +701,10 @@ export class GameScene extends Phaser.Scene {
     else if (id === 'giardiaboss') e = new GiardiaBoss(this, x, y, room);
     else if (id === 'cdiff') e = new CDiffBoss(this, x, y, room);
     else e = new Enemy(this, x, y, id, room, opts);
-    if (CODEX_PATHOGENS.includes(id) && Save.discover(id)) this.events.emit('discover', id);
+    if (CODEX_PATHOGENS.includes(id) && Save.discover(id)) {
+      this.events.emit('discover', id);
+      this.tip('discover');
+    }
     return e;
   }
 
@@ -696,6 +720,7 @@ export class GameScene extends Phaser.Scene {
     if (e === this.boss) this.boss = null;
     if (silent || e.noReward) return;
     this.run.kills[e.id] = (this.run.kills[e.id] || 0) + 1;
+    if (this.run.kills[e.id] === 12) this.tip('memory');
     const r = Math.random();
     if (r < 0.07) this.dropPickup('glucose', e.x, e.y);
     else if (r < 0.095) this.dropPickup('heal', e.x, e.y);
@@ -881,6 +906,7 @@ export class GameScene extends Phaser.Scene {
       // piso sin jefe: la última sala es la salida, con el portal al siguiente piso
       room.cleared = true;
       this.spawnPortal((room.cx + 0.5) * TILE, (room.cy + 0.5) * TILE);
+      this.tip('exit');
     } else if (room.type === 'boss') this.startBoss(room);
     else if (room.type === 'shop' && !room.claimed) {
       // ganglio linfático: tienda con una célula dendrítica
@@ -888,12 +914,14 @@ export class GameScene extends Phaser.Scene {
       room.cleared = true;
       this.spawnVendor((room.cx + 0.5) * TILE, (room.cy - 1 + 0.5) * TILE, 'dendritic', 'node', t('shopNode'));
       this.checkBossUnlock();
+      this.tip('shop');
     }
     else if (room.type === 'treasure' && !room.claimed) {
       room.claimed = true;
       room.cleared = true;
       this.spawnVesicle((room.cx + 0.5) * TILE, (room.cy + 0.5) * TILE);
       this.checkBossUnlock();
+      this.tip('vesicle');
     } else room.cleared = true;
   }
 
@@ -923,6 +951,7 @@ export class GameScene extends Phaser.Scene {
     room.waveIndex = 0;
     room.pending = 0;
     this.closeDoors(room);
+    this.tip('combat');
     this.spawnWave(room);
   }
 
@@ -945,6 +974,7 @@ export class GameScene extends Phaser.Scene {
     room.waves = 1;
     room.waveIndex = 1;
     room.pending = 1;
+    this.time.delayedCall(2200, () => this.tip('boss'));
     this.closeDoors(room);
     Sfx.boss();
     Music.play('boss');
@@ -972,6 +1002,7 @@ export class GameScene extends Phaser.Scene {
     Sfx.clear();
     const p = this.player;
     this.events.emit('toast', t('roomCleared'));
+    if (room.type === 'combat') this.time.delayedCall(1200, () => this.tip('cleared'));
     this.dropPickup('glucose', p.x + 14, p.y - 6);
     if (Math.random() < 0.3) this.dropPickup('heal', p.x - 14, p.y - 6);
     if (room.hadHostCells) {
@@ -1049,6 +1080,7 @@ export class GameScene extends Phaser.Scene {
 
   openShop(vendor) {
     if (this.ending || !this.scene.isActive('Game')) return;
+    if (this.tut) this.tut.shopOpened = true;
     this.mouseFire = false;
     Controls.reset();
     this.scene.pause();
@@ -1211,6 +1243,7 @@ export class GameScene extends Phaser.Scene {
       if (Phaser.Math.Distance.Between(p.x, p.y, (d.x + 0.5) * TILE, (d.y + 0.5) * TILE) < 40) {
         this.nextLockHint = this.gt + 3500;
         this.floatText(p.x, p.y - 16, t('bossLocked'), '#c9a0ff', 1800);
+        this.tip('locked');
         return;
       }
     }
@@ -1263,11 +1296,13 @@ export class GameScene extends Phaser.Scene {
     it.collected = true;
     const p = this.player;
     if (it.kind === 'protein') {
+      this.tip('protein');
       this.run.proteins += 1;
       Sfx.pickup();
       it.destroy();
       return;
     }
+    this.tip('pickup');
     if (it.kind === 'glucose') {
       p.addAtp(35);
       this.floatText(p.x, p.y - 14, '+ATP', '#ffe46b');
@@ -1306,42 +1341,71 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ------------------------------------------------------------------
-  // Tutorial: moverse → atacar → habilidad → salir de la sala
+  // Tutorial guiado (ver TUT_STEPS)
   setTutStep(n) {
     const tut = this.tut;
     if (!tut || tut.done || this.ending) return;
+    const step = TUT_STEPS[n];
+    if (!step) {
+      this.finishTutorial(false);
+      return;
+    }
     tut.step = n;
-    const keys = ['move', 'attack', 'skill', 'rooms'];
-    const k = keys[n];
-    const dev = Save.isTouch ? 'touch' : 'pc';
-    const text = n === 3 ? t('tut_rooms') : t(`tut_${k}_${dev}`);
-    if (n === 1) {
+    let text = t(step.device ? `tut_${step.id}_${Save.isTouch ? 'touch' : 'pc'}` : `tut_${step.id}`);
+    if (step.id === 'move') {
+      tut.x = this.player.x;
+      tut.y = this.player.y;
+    }
+    if (step.id === 'attack') {
+      if (Save.settings.aim === 'auto') text += ` ${t('tut_autoAim')}`;
       const s = this.floor.start;
       tut.dummy = this.spawnEnemy('saureus', (s.cx + 3.5) * TILE, (s.cy + 0.5) * TILE, s, { dummy: true, noReward: true });
     }
-    if (n === 2) tut.skillAt = this.player.skillReadyAt;
+    if (step.id === 'skill') tut.skillAt = this.player.skillReadyAt;
     Sfx.ui();
-    this.events.emit('tutorial', text, n, keys.length);
+    this.events.emit('tutorial', text, n, TUT_STEPS.length, !!step.info);
+  }
+
+  // los pasos informativos avanzan al tocar el cuadro del tutorial (o con Enter)
+  advanceTutorial() {
+    const tut = this.tut;
+    if (!tut || tut.done || tut.step < 0 || !TUT_STEPS[tut.step].info) return;
+    this.setTutStep(tut.step + 1);
   }
 
   updateTutorial() {
     const tut = this.tut;
     if (!tut || tut.done || tut.step < 0) return;
     const p = this.player;
-    if (tut.step === 0 && Phaser.Math.Distance.Between(p.x, p.y, tut.x, tut.y) > 48) this.setTutStep(1);
-    else if (tut.step === 1 && tut.dummy && !tut.dummy.active) this.setTutStep(2);
-    else if (tut.step === 2 && p.skillReadyAt !== tut.skillAt) this.setTutStep(3);
-    else if (tut.step === 3 && this.currentRoom !== this.floor.start) this.finishTutorial(false);
+    const id = TUT_STEPS[tut.step].id;
+    if (TUT_STEPS[tut.step].info && Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.advanceTutorial();
+    else if (id === 'move' && Phaser.Math.Distance.Between(p.x, p.y, tut.x, tut.y) > 48) this.setTutStep(tut.step + 1);
+    else if (id === 'marrow' && tut.shopOpened) this.setTutStep(tut.step + 1);
+    else if (id === 'attack' && tut.dummy && !tut.dummy.active) this.setTutStep(tut.step + 1);
+    else if (id === 'skill' && p.skillReadyAt !== tut.skillAt) this.setTutStep(tut.step + 1);
+    else if (id === 'rooms' && this.currentRoom !== this.floor.start) this.finishTutorial(false);
+    // 'portal' termina al cruzar el portal: el tutorial sigue en el primer piso
   }
 
   finishTutorial(skipped) {
     const tut = this.tut;
     if (!tut || tut.done) return;
     tut.done = true;
+    this.run.tutGuided = true;
+    // "Saltar" apaga también los consejos del resto de la partida
+    if (skipped) this.run.tutorial = false;
     Save.setTutorialDone();
     if (tut.dummy && tut.dummy.active) tut.dummy.die(true);
-    this.events.emit('tutorialEnd');
+    this.events.emit('tutorialEnd', skipped);
     if (!skipped) this.events.emit('toast', t('tutDone'));
+  }
+
+  // Consejo de una sola vez por partida (solo con el tutorial activado)
+  tip(id) {
+    const run = this.run;
+    if (!run.tutorial || this.isHub || this.ending || run.tips[id]) return;
+    run.tips[id] = true;
+    this.events.emit('tip', t(`tip_${id}`));
   }
 
   openPause() {

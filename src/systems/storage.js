@@ -152,6 +152,12 @@ export const Save = {
     data.tutorialDone = true;
     save();
   },
+  // ¿La próxima partida empieza con tutorial? Lo elige el jugador al escoger célula;
+  // si nunca lo ha tocado, se activa solo hasta completar (u omitir) el primero.
+  get wantsTutorial() {
+    const s = data.settings.tutorial;
+    return s == null ? !data.tutorialDone : !!s;
+  },
   endRun(won) {
     data.runs += 1;
     if (won) data.wins += 1;

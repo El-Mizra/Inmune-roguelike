@@ -51,15 +51,24 @@ export class UIScene extends Phaser.Scene {
     this.discIcon = this.add.image(300, 30, 'saureus').setScale(3);
     this.disc.add([this.discG, this.discTitle, this.discName, this.discBody, this.discIcon]);
 
-    // panel del tutorial
+    // panel del tutorial y de los consejos
+    //  'step': paso guiado (avanza al hacer la acción) · 'info': avanza al tocar el cuadro
+    //  'tip':  consejo de una vez; se cierra solo o al tocarlo
     this.tutPanel = this.add.container(0, 0).setVisible(false);
     this.tutG = this.add.graphics();
     this.tutTitle = this.add.text(14, 10, '', { fontFamily: FONT_TITLE, fontSize: '10px', color: COLORS.gold });
     this.tutText = this.add.text(14, 28, '', { fontFamily: FONT_BODY, fontSize: '24px', color: COLORS.text, wordWrap: { width: 400 } });
+    this.tutHint = this.add.text(14, 0, '', { fontFamily: FONT_BODY, fontSize: '21px', color: COLORS.gold, wordWrap: { width: 400 } });
     this.tutSkip = this.add.text(0, 8, '', { fontFamily: FONT_TITLE, fontSize: '10px', color: COLORS.textDim }).setOrigin(1, 0);
-    this.tutPanel.add([this.tutG, this.tutTitle, this.tutText, this.tutSkip]);
+    this.tutPanel.add([this.tutG, this.tutTitle, this.tutText, this.tutHint, this.tutSkip]);
+    this.tutMode = null;
+    this.tipQueue = [];
+    // el cuadro entero se puede tocar (continuar / cerrar); "Saltar" va encima
+    this.tutZone = this.add.zone(0, 0, 10, 10).setOrigin(0).setInteractive({ useHandCursor: true });
+    this.tutZone.on('pointerup', () => this.onTutTap());
+    this.tutZone.disableInteractive();
     this.tutSkipZone = this.add.zone(0, 0, 90, 34).setOrigin(0).setInteractive({ useHandCursor: true });
-    this.tutSkipZone.on('pointerdown', () => this.gs.finishTutorial(true));
+    this.tutSkipZone.on('pointerdown', () => this.onTutSkip());
     this.tutSkipZone.disableInteractive();
 
     // botón de pausa
@@ -87,10 +96,18 @@ export class UIScene extends Phaser.Scene {
     on('hint', this.showHint);
     on('toast', this.showToast);
     on('tutorial', this.showTutorial);
-    on('tutorialEnd', () => {
-      this.tutPanel.setVisible(false);
-      this.tutSkipZone.disableInteractive();
+    on('tip', this.showTip);
+    on('tutorialEnd', (skipped) => {
+      if (skipped) this.tipQueue = [];
+      this.hideTutPanel();
     });
+    // al cambiar de piso, lo que hubiera en el cuadro ya no aplica
+    const onFloor = () => {
+      this.tipQueue = [];
+      if (this.tutMode) this.hideTutPanel();
+    };
+    this.events.on('floorchanged', onFloor);
+    this.events.once('shutdown', () => this.events.off('floorchanged', onFloor));
     on('discover', (id) => {
       this.discoverQueue.push(id);
       if (!this.discBusy) this.nextDiscover();
@@ -148,6 +165,7 @@ export class UIScene extends Phaser.Scene {
     const sr = 34 * k;
     this.btnAttack = { x: W - 52 - ar, y: H - 52 - ar, r: ar };
     this.btnSkill = { x: W - 52 - ar * 2 - sr - 16, y: H - 28 - sr, r: sr };
+    if (this.tutMode && this.tutArgs) this.renderTutPanel(...this.tutArgs, false);
   }
 
   // ---------------------------------------------------------------
@@ -255,6 +273,11 @@ export class UIScene extends Phaser.Scene {
     if (!this.gameRunning() && (this.touches.move || this.touches.aim)) {
       this.touches = { move: null, aim: null };
       Controls.reset();
+    }
+    if (this.tutMode === 'tip' && this.gameRunning()) {
+      // si hay más consejos esperando, este dura menos para que no lleguen tarde
+      this.tipLeft -= dt * (this.tipQueue.length ? 1.7 : 1);
+      if (this.tipLeft <= 0) this.hideTutPanel();
     }
     this.drawHud();
     this.drawMinimap();
@@ -519,25 +542,79 @@ export class UIScene extends Phaser.Scene {
   }
 
   // Panel del tutorial: en la franja libre entre el joystick y los botones
-  showTutorial(text, n, total) {
+  showTutorial(text, n, total, info) {
+    // si había un consejo en pantalla, vuelve a la fila y sale al terminar el tutorial
+    if (this.tutMode === 'tip') this.tipQueue.unshift(this.tutArgs[1]);
+    this.renderTutPanel(info ? 'info' : 'step', text, `${t('tutorial').toUpperCase()} ${n + 1}/${total}`, true);
+  }
+
+  // Consejo: si hay un paso guiado u otro consejo en pantalla, espera su turno
+  showTip(text) {
+    if (this.tutMode) {
+      this.tipQueue.push(text);
+      return;
+    }
+    this.renderTutPanel('tip', text, t('tipTitle').toUpperCase(), true);
+    // tiempo de lectura; solo corre mientras se juega (no detrás de tiendas o mejoras)
+    this.tipLeft = Phaser.Math.Clamp(3500 + text.length * 55, 6500, 12000);
+  }
+
+  renderTutPanel(mode, text, heading, fade) {
+    this.tutMode = mode;
+    this.tutArgs = [mode, text, heading];
     const left = 230;
     const right = this.W - 320;
-    const w = Math.max(320, Math.min(500, right - left));
+    const w = Math.max(320, Math.min(520, right - left));
     const cx = right - left >= 300 ? (left + right) / 2 : this.W / 2;
-    this.tutTitle.setText(`${t('tutorial').toUpperCase()} ${n + 1}/${total}`);
-    this.tutSkip.setText(`${t('skip')} ›`);
+    this.tutTitle.setText(heading);
+    this.tutSkip.setText(mode === 'tip' ? '×' : `${t('skip')} ›`);
     this.tutSkip.x = w - 12;
     this.tutText.setWordWrapWidth(w - 28);
     this.tutText.setText(text);
-    const h = 44 + this.tutText.height;
+    let h = 40 + this.tutText.height;
+    if (mode === 'info') {
+      this.tutHint.setWordWrapWidth(w - 28);
+      this.tutHint.setText(t(Save.isTouch ? 'tutContinue_touch' : 'tutContinue_pc'));
+      this.tutHint.y = h;
+      h += this.tutHint.height + 8;
+    } else this.tutHint.setText('');
+    h += 4;
     this.tutG.clear();
-    drawPanel(this.tutG, 0, 0, w, h, { alpha: 0.92, border: COLORS.accent });
-    const x = cx - w / 2;
-    const y = this.H - 150 - h / 2;
-    this.tutPanel.setPosition(x, y).setVisible(true).setAlpha(0);
-    this.tweens.add({ targets: this.tutPanel, alpha: 1, duration: 250 });
+    drawPanel(this.tutG, 0, 0, w, h, { alpha: 0.94, border: mode === 'tip' ? COLORS.green : COLORS.accent });
+    this.tutTitle.setColor(mode === 'tip' ? COLORS.green : COLORS.gold);
+    const x = Math.round(cx - w / 2);
+    const y = Math.round(Math.max(150, this.H - 150 - h / 2));
+    this.tweens.killTweensOf(this.tutPanel);
+    this.tutPanel.setPosition(x, y).setVisible(true);
+    if (fade) {
+      this.tutPanel.setAlpha(0);
+      this.tweens.add({ targets: this.tutPanel, alpha: 1, duration: 250 });
+    } else this.tutPanel.setAlpha(1);
     this.tutRect = { x, y, w, h };
+    this.tutZone.setPosition(x, y).setSize(w, h).setInteractive({ useHandCursor: mode !== 'step' });
     this.tutSkipZone.setPosition(x + w - 96, y).setInteractive({ useHandCursor: true });
+  }
+
+  hideTutPanel() {
+    this.tutMode = null;
+    this.tutArgs = null;
+    this.tutPanel.setVisible(false);
+    this.tutRect = null;
+    this.tutZone.disableInteractive();
+    this.tutSkipZone.disableInteractive();
+    // ¿quedan consejos esperando?
+    const next = this.tipQueue.shift();
+    if (next) this.time.delayedCall(400, () => this.showTip(next));
+  }
+
+  onTutTap() {
+    if (this.tutMode === 'info') this.gs.advanceTutorial();
+    else if (this.tutMode === 'tip') this.hideTutPanel();
+  }
+
+  onTutSkip() {
+    if (this.tutMode === 'tip') this.hideTutPanel();
+    else if (this.tutMode) this.gs.finishTutorial(true);
   }
 
   showToast(text) {
