@@ -70,20 +70,37 @@ export class CellSelectScene extends Phaser.Scene {
     panel(this, px, py, pw, ph, { alpha: 0.9 });
     const branch = c.branch === 'innate' ? t('innate') : t('adaptive');
     body(this, px + 16, py + 10, `${L(c.name)}  ·  ${branch}`, 26, COLORS.gold);
-    let ty = py + 40;
     const wrap = { wordWrap: { width: pw - 32 } };
-    const sum = body(this, px + 16, ty, L(c.summary), 24, COLORS.text, wrap);
-    ty += sum.height + 8;
-    if (c.playable) {
-      const w1 = body(this, px + 16, ty, `${t('weaponLabel')}: ${L(c.weapon.name)} — ${L(c.weapon.desc)}`, 22, COLORS.pink, wrap);
-      ty += w1.height + 4;
-      const s1 = body(this, px + 16, ty, `${t('skillLabel')}: ${L(c.skill.name)} — ${L(c.skill.desc)}`, 22, COLORS.blue, wrap);
-      ty += s1.height + 8;
-      const facts = L(c.facts);
-      const fact = facts[Math.floor(Math.random() * facts.length)];
-      if (ty + 40 < py + ph && isUnlocked(this.selected)) body(this, px + 16, ty, `${t('realFact')}: ${fact}`, 22, COLORS.textDim, wrap);
-    } else {
-      body(this, px + 16, ty, t('locked'), 22, COLORS.textDim);
+    const locked = c.playable && !isUnlocked(this.selected);
+    const bottom = py + ph - (locked ? 40 : 10);
+    const facts = c.playable ? L(c.facts) : [];
+    const fact = facts[Math.floor(Math.random() * facts.length)];
+    // los textos se encogen hasta caber en la ficha (p. ej. linfocito B en móvil)
+    for (const [big, small] of [[24, 22], [22, 20], [20, 18], [18, 16], [16, 15]]) {
+      const made = [];
+      let ty = py + 40;
+      const add = (txt, size, color, gap) => {
+        const o = body(this, px + 16, ty, txt, size, color, wrap);
+        made.push(o);
+        ty += o.height + gap;
+        return o;
+      };
+      add(L(c.summary), big, COLORS.text, 8);
+      if (c.playable) {
+        add(`${t('weaponLabel')}: ${L(c.weapon.name)} — ${L(c.weapon.desc)}`, small, COLORS.pink, 4);
+        add(`${t('skillLabel')}: ${L(c.skill.name)} — ${L(c.skill.desc)}`, small, COLORS.blue, 8);
+      } else {
+        add(t('locked'), small, COLORS.textDim, 0);
+      }
+      if (ty - 6 <= bottom || small === 15) {
+        // el dato real solo si cabe entero
+        if (c.playable && isUnlocked(this.selected)) {
+          const f = body(this, px + 16, ty, `${t('realFact')}: ${fact}`, small, COLORS.textDim, wrap);
+          if (ty + f.height > bottom) f.destroy();
+        }
+        break;
+      }
+      made.forEach((o) => o.destroy());
     }
     if (c.playable && !isUnlocked(this.selected)) {
       body(this, px + 16, py + ph - 34, `${t('unlockReq')}: ${L(c.unlock.text)}`, 22, COLORS.gold, wrap);

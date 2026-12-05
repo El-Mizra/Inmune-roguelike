@@ -39,7 +39,7 @@ export class UIScene extends Phaser.Scene {
     this.atpText = this.add.text(0, 0, '', barNum).setOrigin(0.5);
     this.protIcon = this.add.image(18, 82, 'protein', 0).setScale(2).setOrigin(0, 0.5);
     this.protText = this.add.text(42, 71, '', { ...num, color: '#a8e08a' });
-    this.floorText = this.add.text(0, 0, '', { ...num, color: COLORS.textDim }).setOrigin(1, 0);
+    this.floorText = this.add.text(0, 0, '', { ...num, color: COLORS.textDim, stroke: '#12060c', strokeThickness: 4 }).setOrigin(1, 0);
     this.skillText = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '24px', color: COLORS.text });
     this.bossName = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '22px', color: '#ffd0d0' }).setOrigin(0.5, 1);
     this.bannerTitle = this.add.text(0, 0, '', { fontFamily: FONT_TITLE, fontSize: '16px', color: COLORS.gold, align: 'center', stroke: '#12060c', strokeThickness: 6 }).setOrigin(0.5).setAlpha(0);

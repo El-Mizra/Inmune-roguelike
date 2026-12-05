@@ -25,6 +25,20 @@ export const PAL = {
 };
 
 // Paleta del intestino: mucosa anaranjada y vellosidades
+// Médula ósea roja: muros de hueso trabecular (marfil) y suelo de tejido hematopoyético
+export const MARROW = {
+  void: '#12060c',
+  floorA: '#4e1420',
+  floorB: '#581826',
+  floorC: '#6a1e2e',
+  fleck: '#8a3046',
+  fleck2: '#3a0e18',
+  wallTop: '#d8c8a8',
+  wallTop2: '#f0e6cc',
+  wallFace: '#a8987a',
+  wallFace2: '#86765c',
+};
+
 export const GUT = {
   void: '#12060c',
   floorA: '#3d1c1a',
@@ -520,7 +534,11 @@ function drawTiles(scene, key, P, style) {
   // muro visto desde arriba: fibras de colágeno (piel) o vellosidades (intestino)
   paint(1, () => {
     px(P.wallTop, 0, 0, T, T);
-    if (style === 'gut') {
+    if (style === 'marrow') {
+      // hueso trabecular: láminas concéntricas con osteocitos en sus lagunas
+      for (let y = 2; y < T - 1; y += 4) px(P.wallTop2, 1 + (y % 3), y, T - 4, 1);
+      for (let i = 0; i < 3; i++) px('#6a5a44', 2 + Math.floor(R() * 12), 1 + Math.floor(R() * 13), 2, 1);
+    } else if (style === 'gut') {
       for (let x = 1; x < T; x += 5) {
         px(P.wallTop2, x, 2, 3, 11);
         px(P.wallTop2, x + 1, 1, 1, 1);
@@ -540,7 +558,7 @@ function drawTiles(scene, key, P, style) {
     px(P.wallTop, 0, 0, T, 3);
     px(P.wallTop2, 0, 0, T, 1);
     for (let x = 1; x < T; x += 4) px(P.wallFace2, x, 5, 2, 9);
-    px(style === 'gut' ? '#3a1810' : '#3a1220', 0, T - 2, T, 2);
+    px(style === 'gut' ? '#3a1810' : style === 'marrow' ? '#3a2e20' : '#3a1220', 0, T - 2, T, 2);
   });
   const floor = (base, specks) => () => {
     px(base, 0, 0, T, T);
@@ -551,7 +569,11 @@ function drawTiles(scene, key, P, style) {
   // suelo con un detalle: fibroblasto (piel) o bacteria de la microbiota (intestino)
   paint(5, () => {
     floor(P.floorA, 3)();
-    if (style === 'gut') {
+    if (style === 'marrow') {
+      // islote eritroblástico: precursores rojos alrededor de un macrófago
+      px('#8a6a7a', 6, 6, 3, 3);
+      for (const [x, y] of [[4, 5], [10, 6], [5, 10], [9, 10], [7, 4]]) px('#b0323e', x, y, 2, 2);
+    } else if (style === 'gut') {
       px('#4f7a5a', 4, 7, 5, 2);
       px('#6aa078', 5, 7, 3, 1);
       px('#4f6a8a', 10, 10, 2, 2);
@@ -651,6 +673,56 @@ function drawDecor(p, f) {
   } else if (f === 11) {
     // placa de Peyer: grupo de linfocitos de la pared intestinal
     for (const [x, y] of [[5, 6], [9, 5], [7, 9], [11, 9], [5, 11]]) p.disc(x, y, 1.8, '#4b62a3');
+  } else if (f === 12) {
+    // adipocito amarillo de la médula
+    p.disc(8, 8, 6, '#8a7040');
+    p.disc(8, 8, 5, '#d8bc6a');
+    p.disc(7, 7, 2.2, '#f0dc9a');
+    p.ellipse(13, 9, 0.9, 1.6, '#4e2a44');
+  } else if (f === 13) {
+    // megacariocito: célula gigante con núcleo lobulado; fabrica las plaquetas
+    p.disc(8, 8, 6.5, '#a07088');
+    for (const [x, y] of [[6, 6], [10, 7], [7, 10], [9, 9]]) p.disc(x, y, 1.9, '#4e2a5a');
+    p.set(15, 4, '#e8b8c8');
+    p.set(1, 12, '#e8b8c8');
+  } else if (f === 14) {
+    // sinusoide: vaso donde salen las células nuevas a la sangre
+    p.rect(0, 5, 16, 6, '#3e0c18');
+    for (const x of [3, 8, 13]) p.ellipse(x, 8, 2, 1.4, '#9a2a36');
+  } else if (f === 15) {
+    // nicho de células madre: grupito de células indiferenciadas
+    for (const [x, y] of [[6, 6], [10, 6], [8, 10]]) {
+      p.disc(x, y, 2.4, '#8a6a9a');
+      p.disc(x, y, 1.3, '#4a3a7a');
+    }
+  } else if (f === 16) {
+    // precursores mieloides (futuros neutrófilos)
+    for (const [x, y] of [[4, 5], [9, 4], [12, 9], [6, 11]]) {
+      p.disc(x, y, 1.9, '#c48aa8');
+      p.set(x, y, '#6a2a5a');
+    }
+  } else if (f === 17) {
+    // espícula de hueso con osteoblastos en el borde
+    p.rect(2, 6, 12, 4, '#c8b894');
+    p.rect(3, 7, 10, 2, '#e0d4b4');
+    for (const x of [3, 7, 11]) p.disc(x + 0.5, 5, 1, '#7a5a8a');
+  } else if (f === 18) {
+    // folículo: nube de linfocitos B
+    for (const [x, y] of [[5, 5], [8, 4], [11, 6], [4, 9], [8, 8], [12, 10], [6, 12], [10, 12]]) p.disc(x, y, 1.6, '#4b62a3');
+    p.disc(8, 8, 1.2, '#8aa0d8');
+  } else if (f === 19) {
+    // vénula de endotelio alto: por aquí entran los linfocitos al ganglio
+    p.disc(8, 8, 5.5, '#7a3a4a');
+    p.disc(8, 8, 3, '#3e0c18');
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      p.set(Math.round(8 + Math.cos(a) * 4.3), Math.round(8 + Math.sin(a) * 4.3), '#c88a9a');
+    }
+  } else if (f === 20) {
+    // fibras reticulares que sostienen el ganglio
+    p.line(0, 3, 16, 12, '#8a6a5a');
+    p.line(3, 16, 12, 0, '#8a6a5a');
+    p.line(0, 10, 9, 16, '#6a4e44');
   } else {
     // terminación nerviosa libre
     p.line(0, 12, 6, 8, '#d0a070');
@@ -679,7 +751,7 @@ function drawVignette(scene) {
 
 export function generateTextures(scene) {
   generateUpgradeIcons(scene);
-  makeTexture(scene, 'decor', 16, 16, 12, drawDecor);
+  makeTexture(scene, 'decor', 16, 16, 21, drawDecor);
   makeTexture(scene, 'shadow', 12, 5, 1, (p) => p.ellipse(6, 2.5, 6, 2.5, '#000000'));
   drawVignette(scene);
   makeTexture(scene, 'neutrophil', 22, 16, CELL_FRAMES, drawNeutrophil);
@@ -803,6 +875,14 @@ export function generateTextures(scene) {
   makeTexture(scene, 'icon_atp', 8, 9, 1, drawIconAtp);
   drawTiles(scene, 'tiles_skin', PAL, 'skin');
   drawTiles(scene, 'tiles_gut', GUT, 'gut');
+  drawTiles(scene, 'tiles_marrow', MARROW, 'marrow');
+  // linfocito que pasea por el ganglio linfático (solo decorado)
+  makeTexture(scene, 'lympho', 7, 7, 2, (p, f) => {
+    p.disc(3.5, 3.5, 3 + (f ? 0.2 : 0), '#8aa0d8');
+    p.disc(3.5 + (f ? 0.3 : 0), 3.5, 2.2, '#3e4f9a');
+    p.set(2, 2, '#c8d4f4');
+    p.outline(PAL.outline);
+  });
 }
 
 export function createAnimations(scene) {

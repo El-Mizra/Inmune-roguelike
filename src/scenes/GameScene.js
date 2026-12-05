@@ -115,7 +115,7 @@ export class GameScene extends Phaser.Scene {
 
     // --- mapa ---
     const map = this.make.tilemap({ data: this.floor.tiles, tileWidth: TILE, tileHeight: TILE });
-    const ts = map.addTilesetImage('tiles', `tiles_${this.zoneDef.id}`, TILE, TILE, 1, 2);
+    const ts = map.addTilesetImage('tiles', this.isHub ? 'tiles_marrow' : `tiles_${this.zoneDef.id}`, TILE, TILE, 1, 2);
     this.layer = map.createLayer(0, ts, 0, 0);
     this.layer.setCollision(SOLID);
     this.physics.world.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
@@ -945,6 +945,7 @@ export class GameScene extends Phaser.Scene {
       room.claimed = true;
       room.cleared = true;
       this.spawnVendor((room.cx + 0.5) * TILE, (room.cy - 1 + 0.5) * TILE, 'dendritic', 'node', t('shopNode'));
+      this.nodeLymphocytes(room);
       this.checkBossUnlock();
       this.tip('shop');
     }
@@ -1590,12 +1591,17 @@ export class GameScene extends Phaser.Scene {
   scatterDecor() {
     const f = this.floor;
     for (const r of f.rooms) {
-      const n = Math.floor((r.w * r.h) / 40);
+      const node = r.type === 'shop';
+      // médula: marcos 12-17; ganglio linfático: folículos, vénulas y fibras (18-20)
+      const base = this.isHub ? 12 : this.zone * 6;
+      // el ganglio es otro tejido: un velo azulado de linfocitos sobre el suelo
+      if (node) this.add.rectangle((r.x + 1) * TILE, (r.y + 1) * TILE, (r.w - 2) * TILE, (r.h - 2) * TILE, 0x4b62a3, 0.14).setOrigin(0).setDepth(0.5);
+      const n = Math.floor((r.w * r.h) / (node ? 22 : 40));
       for (let i = 0; i < n; i++) {
         const tx = Phaser.Math.Between(r.x + 2, r.x + r.w - 3);
         const ty = Phaser.Math.Between(r.y + 2, r.y + r.h - 3);
         if (!f.isFloor(tx, ty)) continue;
-        const frame = this.zone * 6 + Phaser.Math.Between(0, 5);
+        const frame = node ? 18 + Phaser.Math.Between(0, 2) : base + Phaser.Math.Between(0, 5);
         this.add
           .image((tx + 0.5) * TILE, (ty + 0.5) * TILE, 'decor', frame)
           .setDepth(1)
@@ -1604,6 +1610,29 @@ export class GameScene extends Phaser.Scene {
           .setAngle(frame % 6 === 2 || frame % 6 === 3 ? Phaser.Math.RND.pick([0, 90]) : 0)
           .setFlipX(Math.random() < 0.5);
       }
+    }
+  }
+
+  // Un ganglio linfático es un órgano lleno de linfocitos que recorren a las
+  // dendríticas buscando su antígeno: unos cuantos pasean por la sala (decorado).
+  nodeLymphocytes(room) {
+    const cx = (room.cx + 0.5) * TILE;
+    const cy = (room.cy + 0.5) * TILE;
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      const d = 30 + (i % 3) * 14;
+      let fr = i % 2;
+      const l = this.add.sprite(cx + Math.cos(a) * d, cy - TILE + Math.sin(a) * d * 0.7, 'lympho', fr).setDepth(2).setAlpha(0.85);
+      this.tweens.add({
+        targets: l,
+        x: l.x + Phaser.Math.Between(-18, 18),
+        y: l.y + Phaser.Math.Between(-12, 12),
+        duration: Phaser.Math.Between(1800, 3200),
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+        onYoyo: () => l.setFrame((fr = 1 - fr)),
+      });
     }
   }
 

@@ -74,9 +74,9 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
   - Las cartas de mejora muestran primero el efecto.
 - **Estructura de piso:** la sala del jefe está sellada hasta limpiar todas las demás (`lockBossRoom`/`checkBossUnlock`). Las mejoras se eligen al recoger una vesícula en el centro de la sala de mejora y tras el jefe (`spawnVesicle`).
 - **Médula ósea y tiendas** (`src/data/shop.js`, `ShopScene`):
-  - Cada partida empieza en la médula ósea (`run.floor = -1`, `generateHub`, `setupHub`), con un portal a la infección. No se guarda la partida ahí y salir no cuenta como partida.
+  - Cada partida empieza en la médula ósea (`run.floor = -1`, `generateHub`, `setupHub`), con un portal a la infección. Tiene su propio tileset (`tiles_marrow`: hueso trabecular y médula roja) y decoración (marcos 12-17 de `decor`). No se guarda la partida ahí y salir no cuenta como partida.
   - **Citocinas** (`Save.citos`): moneda entre partidas que se gana al terminar (eliminados + 20 por piso + 40 por jefe). La **célula madre** vende mejoras permanentes (`MARROW_ITEMS`, `Save.metaLevel`, aplicadas en `buildStats`/`newRun`) y la **célula dendrítica** vende vacunas (`Save.vaccinate`: memoria nivel 1).
-  - **Proteínas** (`run.proteins`): moneda dentro de la partida que sueltan los enemigos. Cada piso tiene una sala `shop` (ganglio linfático) con consumibles, una molécula al azar y **acompañantes** (`HELPERS`, máximo 2, en `run.helpers`, lógica en `updateHelpers`): plaqueta, célula dendrítica, complemento (órbitas) y mastocito.
+  - **Proteínas** (`run.proteins`): moneda dentro de la partida que sueltan los enemigos. Cada piso tiene una sala `shop` (ganglio linfático, con velo azulado, folículos, vénulas y fibras reticulares (marcos 18-20 de `decor`) y linfocitos paseando (`nodeLymphocytes`)) con consumibles, una molécula al azar y **acompañantes** (`HELPERS`, máximo 2, en `run.helpers`, lógica en `updateHelpers`): plaqueta, célula dendrítica, complemento (órbitas) y mastocito.
   - Vendedores con `spawnVendor`; la tienda se reabre al alejarse y volver.
 - **Guardado:** la partida se guarda al empezar cada piso (`Save.saveRun`) y se retoma desde el menú con "Continuar".
 - **15 mejoras**, incluida *Degranulación masiva* (disparo triple; `stats.multishot`).
