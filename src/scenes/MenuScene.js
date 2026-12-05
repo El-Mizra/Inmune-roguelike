@@ -17,7 +17,7 @@ export class MenuScene extends Phaser.Scene {
     fadeIn(this);
     floatingBackdrop(this, 22);
     restartOnResize(this);
-    Music.stop();
+    Music.play('menu');
 
     const top = H * 0.17;
     title(this, W / 2 + 3, top + 3, t('title'), 40, '#3a1220');
@@ -56,7 +56,7 @@ export class MenuScene extends Phaser.Scene {
     }
     const st = Save.stats;
     body(this, 14, H - 30, `${t('stats')}: ${st.runs}  ·  ${t('wins')}: ${st.wins}  ·  ${t('citos')}: ${Save.citos}`, 22, COLORS.textDim);
-    body(this, W - 14, H - 30, 'v0.5', 22, COLORS.textDim).setOrigin(1, 0);
+    body(this, W - 14, H - 30, 'v0.6', 22, COLORS.textDim).setOrigin(1, 0);
 
     this.input.once('pointerdown', () => Sfx.unlock());
   }

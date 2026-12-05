@@ -1,0 +1,156 @@
+// Iconos pixel art de las mejoras (16×16). Se ven en las cartas de elección y
+// en la pausa, para reconocer cada molécula de un vistazo.
+import { makeTexture } from './painter.js';
+
+const OUT = '#1a0710';
+const PINK = ['#8a2a5a', '#c7508a', '#f08cc0', '#ffe0f0'];
+const GOLD = ['#8a5a12', '#c99227', '#efc24a', '#fff0a0'];
+const VIOLET = ['#3d1a5c', '#5a2a86', '#8a5ac0', '#c8a8f0'];
+const RED = ['#6a1020', '#b02a3a', '#ff5c7c', '#ffd0d8'];
+const GREEN = ['#1f5a44', '#3a9a74', '#8ee0b0', '#e6fff2'];
+const BLUE = ['#1e3b5a', '#2e6a8a', '#5fb0d8', '#d0f0ff'];
+const ORANGE = ['#7a3010', '#c85a1a', '#ff9a3c', '#ffe0b0'];
+const CREAM = ['#8a7a50', '#c8b884', '#ece0b8', '#fffaf0'];
+
+// línea de 2 px de grosor
+function thick(p, x0, y0, x1, y1, c) {
+  p.line(x0, y0, x1, y1, c);
+  p.line(x0 + 1, y0, x1 + 1, y1, c);
+}
+
+const ICONS = {
+  // quimiotaxis: flechas que empujan hacia delante (velocidad)
+  il8(p) {
+    for (const ox of [1, 6]) {
+      thick(p, ox, 3, ox + 4, 8, GREEN[2]);
+      thick(p, ox + 4, 8, ox, 13, GREEN[2]);
+    }
+    p.blob(13, 8, 2.4, GREEN);
+  },
+  // frasco de ácido hipocloroso (lejía de la célula)
+  mpo(p) {
+    p.rect(6, 1, 4, 2, CREAM[2]);
+    p.rect(6, 3, 4, 4, '#cfe8d8');
+    p.blob(8, 10.5, 5, GREEN);
+    p.set(6, 9, GREEN[3]);
+    p.set(10, 12, GREEN[3]);
+  },
+  // péptido que atraviesa una bacteria
+  defensin(p) {
+    p.blob(8, 8, 4, GOLD);
+    thick(p, 1, 14, 12, 3, PINK[2]);
+    p.line(12, 2, 14, 2, PINK[3]);
+    p.line(14, 2, 14, 5, PINK[3]);
+    p.set(13, 3, PINK[3]);
+  },
+  // tres gránulos en abanico
+  degranulation(p) {
+    p.blob(3, 12.5, 2.2, PINK);
+    p.blob(8, 3, 2.4, PINK);
+    p.blob(13, 7, 2.4, PINK);
+    p.blob(4.5, 6, 2.4, PINK);
+    p.line(4, 11, 7, 5, PINK[0]);
+    p.line(5, 11, 12, 8, PINK[0]);
+  },
+  // Gram + (violeta) con la pared rota por la enzima
+  lysozyme(p) {
+    p.blob(8, 8, 6, VIOLET);
+    p.line(4, 3, 7, 7, '#ffffff');
+    p.line(7, 7, 6, 10, '#ffffff');
+    p.line(6, 10, 9, 14, '#ffffff');
+  },
+  // bacteria marcada con etiquetas de complemento
+  c3b(p) {
+    p.blob(8, 8, 5.4, RED, null, 3.6);
+    for (const [x, y] of [[2, 4], [13, 3], [14, 12], [3, 13], [8, 2], [8, 14]]) p.disc(x + 0.5, y + 0.5, 1.2, GOLD[2]);
+  },
+  // proteína que secuestra el hierro
+  lactoferrin(p) {
+    p.blob(8, 7, 3.2, ORANGE);
+    p.line(2, 6, 3, 12, CREAM[1]);
+    p.line(3, 12, 8, 14, CREAM[1]);
+    p.line(8, 14, 13, 12, CREAM[1]);
+    p.line(13, 12, 14, 6, CREAM[1]);
+    p.line(2, 6, 3, 12, CREAM[2]);
+  },
+  // corazón con cruz: más integridad
+  gcsf(p) {
+    p.blob(5, 6, 3.4, RED);
+    p.blob(11, 6, 3.4, RED);
+    for (let y = 7; y < 15; y++) {
+      const w = Math.max(0, 7 - (y - 7));
+      p.rect(8 - w, y, w * 2, 1, RED[1]);
+    }
+    p.rect(7, 4, 2, 8, '#ffffff');
+    p.rect(4, 7, 8, 2, '#ffffff');
+  },
+  // trímero de TNF con chispa (cadencia)
+  tnf(p) {
+    p.blob(5, 11, 3, ORANGE);
+    p.blob(11, 11, 3, ORANGE);
+    p.blob(8, 5.5, 3, ORANGE);
+    p.set(8, 9, '#fff0a0');
+    p.set(7, 9, '#fff0a0');
+    p.set(8, 8, '#fff0a0');
+  },
+  // hélice que perfora membranas
+  ll37(p) {
+    for (let x = 0; x < 16; x++) {
+      const y = 8 + Math.round(Math.sin(x * 0.9) * 3.5);
+      p.rect(x, y, 1, 2, BLUE[2]);
+      if (x % 2) p.set(x, y, BLUE[3]);
+    }
+  },
+  // receptor en "Y" que reconoce al hongo
+  dectin(p) {
+    p.blob(8, 4, 3.4, CREAM);
+    thick(p, 7, 9, 7, 15, '#5fd6e0');
+    thick(p, 7, 9, 3, 6, '#5fd6e0');
+    thick(p, 8, 9, 12, 6, '#5fd6e0');
+  },
+  // escudo antiviral
+  ifn(p) {
+    p.rect(3, 2, 10, 7, BLUE[1]);
+    for (let y = 9; y < 15; y++) {
+      const w = Math.max(0, 5 - (y - 9));
+      p.rect(8 - w, y, w * 2, 1, BLUE[1]);
+    }
+    p.rect(4, 3, 8, 1, BLUE[3]);
+    p.rect(7, 4, 2, 8, '#ffffff');
+    p.rect(5, 6, 6, 2, '#ffffff');
+  },
+  // termómetro
+  fever(p) {
+    p.rect(7, 1, 3, 10, '#f4ecf0');
+    p.rect(8, 4, 1, 8, RED[2]);
+    p.blob(8.5, 12.5, 2.8, RED);
+    for (const y of [3, 5, 7]) p.set(10, y, OUT);
+  },
+  // glucosa con rayo (más ATP)
+  glycolysis(p) {
+    const pts = [[8, 1], [14, 4], [14, 11], [8, 14], [2, 11], [2, 4]];
+    for (let i = 0; i < 6; i++) p.line(pts[i][0], pts[i][1], pts[(i + 1) % 6][0], pts[(i + 1) % 6][1], GOLD[2]);
+    p.line(9, 3, 6, 8, '#ffffff');
+    p.line(6, 8, 10, 8, '#ffffff');
+    p.line(10, 8, 7, 13, '#ffffff');
+  },
+  // estallido respiratorio: radicales de oxígeno
+  nadph(p) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      p.line(8 + Math.cos(a) * 3, 8 + Math.sin(a) * 3, 8 + Math.cos(a) * 7, 8 + Math.sin(a) * 7, i % 2 ? VIOLET[2] : '#f08cff');
+    }
+    p.blob(8, 8, 3, VIOLET);
+  },
+};
+
+export function generateUpgradeIcons(scene) {
+  for (const [id, draw] of Object.entries(ICONS)) {
+    makeTexture(scene, `up_${id}`, 16, 16, 1, (p) => {
+      draw(p);
+      p.outline(OUT);
+    });
+  }
+}
+
+export const hasIcon = (id) => !!ICONS[id];

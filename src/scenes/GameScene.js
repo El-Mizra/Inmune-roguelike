@@ -65,6 +65,8 @@ export function newRun(cellId, tutorial = false) {
     // tutorial guiado + consejos durante la partida (se elige al escoger célula)
     tutorial,
     tips: {},
+    // versión de la estructura de la partida (3 pisos por zona desde la v0.6)
+    v: 2,
   };
   // mejora permanente "Célula preactivada": empieza con una molécula al azar
   if (Save.metaLevel('startUp')) {
@@ -92,7 +94,7 @@ export class GameScene extends Phaser.Scene {
     this.zoneDef = ZONES[this.zone];
     this.bossFloor = isBossFloor(this.floorIndex);
     this.hazards = [];
-    this.hpMult = 1 + this.floorIndex * 0.3;
+    this.hpMult = 1 + this.floorIndex * 0.2;
     this.isHub = this.floorIndex < 0;
     // partidas guardadas antes de existir la tienda
     this.run.proteins = this.run.proteins || 0;
@@ -117,6 +119,13 @@ export class GameScene extends Phaser.Scene {
     this.layer = map.createLayer(0, ts, 0, 0);
     this.layer.setCollision(SOLID);
     this.physics.world.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
+    // Con paso variable, Arcade ignora timeScale (lo usa el truco de velocidad):
+    // se aplica aquí. El paso se limita para que nada atraviese muros tras un tirón.
+    const world = this.physics.world;
+    const worldUpdate = world.update;
+    world.update = function (time, delta) {
+      worldUpdate.call(this, time, Math.min(50, delta) / (this.timeScale || 1));
+    };
 
     // --- grupos ---
     this.enemies = this.physics.add.group();
@@ -143,7 +152,8 @@ export class GameScene extends Phaser.Scene {
     // --- colisiones ---
     const killB = (b) => this.killBullet(b);
     this.physics.add.collider(this.player, this.layer);
-    this.physics.add.collider(this.player, this.doors);
+    // la célula choca con las puertas como con un muro (baldosas sólidas, ver
+    // setDoorTiles): con bloques sueltos se atoraba en las uniones y temblaba
     this.physics.add.collider(this.enemies, this.layer);
     this.physics.add.collider(this.enemies, this.doors);
     this.physics.add.collider(this.enemies, this.enemies);
@@ -170,10 +180,20 @@ export class GameScene extends Phaser.Scene {
     fitZoom();
     this.scale.on('resize', fitZoom);
     this.events.once('shutdown', () => this.scale.off('resize', fitZoom));
-    cam.setRoundPixels(true);
+    // Movimiento fluido: con roundPixels, Phaser redondea la cámara a píxeles
+    // ENTEROS del mundo (con zoom 4, saltos de 4 px de pantalla, desiguales de un
+    // cuadro a otro: el juego parecía "trabarse"). Aquí la cámara sigue a la
+    // célula sin redondear y solo se redondean los vértices a píxeles de pantalla,
+    // así el pixel art se ve nítido y el desplazamiento es suave.
+    cam.setRoundPixels(false);
+    const preRender = cam.preRender;
+    cam.preRender = function () {
+      preRender.call(this);
+      this.renderRoundPixels = Number.isInteger(this.zoomX) && Number.isInteger(this.zoomY);
+    };
     cam.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
-    // seguimiento directo (sin suavizado): evita el temblor por redondeo de píxeles
-    cam.startFollow(this.player, true, 1, 1);
+    // seguimiento directo (sin suavizado): la célula queda quieta en pantalla
+    cam.startFollow(this.player, false, 1, 1);
     cam.fadeIn(400, 18, 6, 12);
 
     this.applySpeed();
@@ -225,7 +245,7 @@ export class GameScene extends Phaser.Scene {
     this.game.events.on('blur', onBlur);
     this.events.once('shutdown', () => this.game.events.off('blur', onBlur));
 
-    Music.play('explore');
+    Music.play(this.isHub ? 'hub' : `explore_${this.zoneDef.id}`);
     if (!this.scene.isActive('UI')) this.scene.launch('UI');
     else this.scene.get('UI').events.emit('floorchanged');
     this.time.delayedCall(250, () => {
@@ -471,7 +491,7 @@ export class GameScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------
   // Macrófago: zarpazo con pseudópodos (fagocitosis)
-  meleeSwing(x, y, ang, { reach, arc, damage }) {
+  meleeSwing(x, y, ang, { reach, arc, damage, knockback = 0 }) {
     const g = this.add.graphics().setDepth(11);
     g.fillStyle(0xd4b08e, 0.55);
     g.slice(x, y, reach, ang - arc / 2, ang + arc / 2, false);
@@ -499,8 +519,16 @@ export class GameScene extends Phaser.Scene {
       const engulfable = ENGULFABLE.has(e.id) && !e.isHypha;
       const willDie = e.hp - dmg <= 0;
       e.takeDamage(dmg, 'melee');
+      // el pseudópodo aparta al microbio: así no llega a tocar al macrófago
+      if (knockback && !willDie && !e.def.boss && !e.body.immovable && !e.attached) {
+        const ka = Math.atan2(e.y - y, e.x - x);
+        e.setVelocity(Math.cos(ka) * knockback, Math.sin(ka) * knockback);
+        e.knockUntil = this.gt + 170;
+      }
       if (engulfable && willDie) {
         p.addAtp(3);
+        // la membrana del fagosoma se recicla y vuelve a la superficie de la célula
+        if (p.armor < p.stats.maxArmor) p.armor += 1;
         if (Math.random() < 0.35) this.floatText(e.x, e.y - 8, t('phagocytosed'), '#ecd0ad');
       }
     }
@@ -588,7 +616,6 @@ export class GameScene extends Phaser.Scene {
       c.setScale(0);
       this.tweens.add({ targets: c, scale: 0.85, duration: 250, ease: 'Back.easeOut' });
       this.physics.add.collider(c, this.layer);
-      this.physics.add.collider(c, this.doors);
       this.allies.push(c);
     }
     this.floatText(p.x, p.y - 16, this.lang === 'es' ? 'Expansión clonal' : 'Clonal expansion', '#93c7ad');
@@ -931,6 +958,19 @@ export class GameScene extends Phaser.Scene {
   }
 
   closeDoors(room) {
+    // si la célula está encima de una puerta al cerrarse, se mete en la sala:
+    // si no, la física la empujaba hacia fuera y hacia dentro cada cuadro (temblor)
+    const p = this.player;
+    const pr = (p.cell.bodyRadius || 5) + 1;
+    for (const d of room.doors) {
+      const cx = (d.x + 0.5) * TILE;
+      const cy = (d.y + 0.5) * TILE;
+      if (Math.abs(p.x - cx) >= TILE / 2 + pr || Math.abs(p.y - cy) >= TILE / 2 + pr) continue;
+      const vertical = Math.abs(room.cy - d.y) > Math.abs(room.cx - d.x);
+      if (vertical) p.body.reset(p.x, cy + Math.sign(room.cy - d.y) * (TILE / 2 + pr + 1));
+      else p.body.reset(cx + Math.sign(room.cx - d.x) * (TILE / 2 + pr + 1), p.y);
+    }
+    this.setDoorTiles(room.doors, true);
     room.doorSprites = room.doors.map((d) => {
       const s = this.doors.create((d.x + 0.5) * TILE, (d.y + 0.5) * TILE, 'door', 0);
       s.setDepth(4).setAlpha(0);
@@ -940,7 +980,17 @@ export class GameScene extends Phaser.Scene {
     Sfx.door();
   }
 
+  // Marca las baldosas de las puertas como sólidas (o las libera) para la
+  // colisión de la célula y sus aliados con el mapa.
+  setDoorTiles(doors, solid) {
+    for (const d of doors) {
+      const tile = this.layer.getTileAt(d.x, d.y);
+      if (tile) tile.setCollision(solid, solid, solid, solid);
+    }
+  }
+
   openDoors(room) {
+    this.setDoorTiles(room.doors, false);
     for (const s of room.doorSprites || []) {
       s.body.enable = false;
       this.tweens.add({ targets: s, alpha: 0, duration: 250, onComplete: () => s.destroy() });
@@ -952,7 +1002,8 @@ export class GameScene extends Phaser.Scene {
   startCombat(room) {
     room.active = true;
     this.activeRoom = room;
-    room.waves = this.floorIndex === 0 ? 2 : 3;
+    // dos oleadas por sala: combates intensos pero cortos
+    room.waves = 2;
     room.waveIndex = 0;
     room.pending = 0;
     this.closeDoors(room);
@@ -962,7 +1013,7 @@ export class GameScene extends Phaser.Scene {
 
   spawnWave(room) {
     room.waveIndex += 1;
-    let budget = 4 + this.floorIndex * 2 + Math.min(room.depth, 4) + (room.waveIndex - 1);
+    let budget = 4 + Math.round(this.floorIndex * 1.5) + Math.min(room.depth, 3) + (room.waveIndex - 1);
     let guard = 0;
     while (budget > 0 && guard++ < 20) {
       const id = this.pickSpecies();
@@ -982,7 +1033,7 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(2200, () => this.tip('boss'));
     this.closeDoors(room);
     Sfx.boss();
-    Music.play('boss');
+    Music.play(`boss_${this.zoneDef.id}`);
     const id = bossFor(this.floorIndex, this.run.seed);
     this.events.emit('banner', t('bossIncoming'), N(ENEMIES[id]));
     this.cameras.main.shake(400, 0.004);
@@ -1025,7 +1076,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   onBossRoomCleared(room) {
-    Music.play('explore');
+    Music.play(`explore_${this.zoneDef.id}`);
     for (const h of this.hazards) h.until = 0;
     // limpia proyectiles enemigos
     for (const b of this.enemyBullets.getChildren()) if (b.active) this.killBullet(b, false);
@@ -1227,6 +1278,7 @@ export class GameScene extends Phaser.Scene {
     const b = this.floor.boss;
     if (!b) return;
     b.locked = true;
+    this.setDoorTiles(b.doors, true);
     b.doorSprites = b.doors.map((d) => this.doors.create((d.x + 0.5) * TILE, (d.y + 0.5) * TILE, 'door', 0).setDepth(4).setTint(0x9a7ad8));
   }
 
@@ -1522,7 +1574,7 @@ export class GameScene extends Phaser.Scene {
     const totalKills = Object.values(this.run.kills).reduce((a, b) => a + b, 0);
     const bossKills = ['mrsa', 'melanoma', 'giardiaboss', 'cdiff'].reduce((a, id) => a + (this.run.kills[id] || 0), 0);
     const floorsDone = won ? TOTAL_FLOORS : Math.max(0, this.run.floor);
-    const citos = totalKills + 20 * floorsDone + 40 * bossKills;
+    const citos = totalKills + 14 * floorsDone + 40 * bossKills;
     Save.addCitos(citos);
     const data = { won, time: this.run.elapsed, kills: summary, floor: this.run.floor, upgrades: this.run.upgrades.slice(), unlocked, citos };
     this.cameras.main.fadeOut(500, 18, 6, 12);

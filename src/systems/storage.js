@@ -13,7 +13,8 @@ function defaults() {
       lang: (typeof navigator !== 'undefined' && navigator.language || 'es').toLowerCase().startsWith('es') ? 'es' : 'en',
       // 'manual' | 'assist' | 'auto'
       aim: isTouch ? 'auto' : 'manual',
-      sound: true,
+      music: true,
+      sfx: true,
       // controles táctiles: 'float' (aparece donde tocas) | 'fixed'; tamaño 'normal' | 'large'
       stickMode: 'float',
       // nombres de patógenos: 'simple' (Racimo dorado) | 'science' (Staphylococcus aureus)
@@ -55,6 +56,12 @@ function load() {
     const raw = localStorage.getItem(KEY);
     if (!raw) return base;
     const parsed = JSON.parse(raw);
+    // antes había un solo interruptor de sonido; ahora música y efectos van por separado
+    if (parsed.settings && parsed.settings.sound === false && parsed.settings.music == null) {
+      parsed.settings.music = false;
+      parsed.settings.sfx = false;
+    }
+    if (parsed.settings) delete parsed.settings.sound;
     return {
       ...base,
       ...parsed,
@@ -139,6 +146,11 @@ export const Save = {
     save();
   },
   loadRun() {
+    // las partidas guardadas con la estructura anterior (2 pisos por zona) no se retoman
+    if (data.savedRun && data.savedRun.v !== 2) {
+      data.savedRun = null;
+      save();
+    }
     return data.savedRun ? JSON.parse(JSON.stringify(data.savedRun)) : null;
   },
   clearRun() {

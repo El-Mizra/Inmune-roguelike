@@ -15,6 +15,9 @@ import { DebugScene } from './scenes/DebugScene.js';
 import { StickPlaceScene } from './scenes/StickPlaceScene.js';
 import { ShopScene } from './scenes/ShopScene.js';
 import { Save } from './systems/storage.js';
+import { installGuard, watchContext } from './systems/guard.js';
+
+installGuard();
 
 // Tamaño del juego elegido para que cada píxel del juego ocupe un número ENTERO
 // de píxeles físicos de la pantalla (k). Si el navegador estira el lienzo en
@@ -51,7 +54,10 @@ function startGame() {
     },
     physics: {
       default: 'arcade',
-      arcade: { debug: false },
+      // paso variable: la física avanza al ritmo real de la pantalla (60, 90 o
+      // 120 Hz). Con paso fijo de 60 Hz, en pantallas de 90/120 Hz el movimiento
+      // daba tirones porque algunos cuadros repetían la posición anterior.
+      arcade: { debug: false, fixedStep: false },
     },
     input: { activePointers: 4 },
     // El orden define qué escena se dibuja encima: las capas (pausa, ajustes,
@@ -59,6 +65,7 @@ function startGame() {
     scene: [BootScene, MenuScene, CellSelectScene, ResultScene, GameScene, UIScene, PauseScene, SettingsScene, CodexScene, ChoiceScene, ShopScene, DebugScene, StickPlaceScene],
   });
   window.__game = game;
+  game.events.once('ready', () => watchContext(game));
 
   // En celular, el navegador sale de pantalla completa al cambiar de app.
   // Cualquier toque al volver la reactiva (tiene que ser dentro de un gesto del usuario).

@@ -23,6 +23,7 @@ export class UIScene extends Phaser.Scene {
     this.vignette = this.add.image(0, 0, 'vignette').setOrigin(0).setDepth(-10).setAlpha(0.9);
     this.hud = this.add.graphics();
     this.mini = this.add.graphics();
+    this.bossG = this.add.graphics();
     this.tg = this.add.graphics();
     this.icons = [
       this.add.image(0, 0, 'icon_heart').setScale(2).setOrigin(0),
@@ -31,7 +32,11 @@ export class UIScene extends Phaser.Scene {
     ];
     // números del HUD con la fuente legible (la pixelada de 8 px era muy pequeña en celular)
     const num = { fontFamily: FONT_BODY, fontSize: '22px', color: COLORS.text };
-    this.atpText = this.add.text(0, 0, '', num);
+    // valores numéricos sobre las barras (como "7/8"), fáciles de leer de un vistazo
+    const barNum = { fontFamily: FONT_BODY, fontSize: '20px', color: '#ffffff', stroke: '#12060c', strokeThickness: 4 };
+    this.hpText = this.add.text(0, 0, '', barNum).setOrigin(0.5);
+    this.armorText = this.add.text(0, 0, '', barNum).setOrigin(0.5);
+    this.atpText = this.add.text(0, 0, '', barNum).setOrigin(0.5);
     this.protIcon = this.add.image(18, 82, 'protein', 0).setScale(2).setOrigin(0, 0.5);
     this.protText = this.add.text(42, 71, '', { ...num, color: '#a8e08a' });
     this.floorText = this.add.text(0, 0, '', { ...num, color: COLORS.textDim }).setOrigin(1, 0);
@@ -135,7 +140,11 @@ export class UIScene extends Phaser.Scene {
     this.icons[0].setPosition(x0, y0);
     this.icons[1].setPosition(x0, y0 + 22);
     this.icons[2].setPosition(x0, y0 + 44);
-    this.atpText.setPosition(x0 + 176, y0 + 49);
+    this.hpText.setPosition(36 + 92, 14 + 8);
+    this.armorText.setPosition(36 + 92, 36 + 8);
+    this.atpText.setPosition(36 + 92, 58 + 8);
+    this.hudKey = null;
+    this.miniKey = null;
     this.floorText.setPosition(W - 14, 114);
     this.skillText.setPosition(16, H - 44);
     this.bossName.setPosition(W / 2, H - 46);
@@ -289,30 +298,43 @@ export class UIScene extends Phaser.Scene {
     const p = this.gs.player;
     const s = p.stats;
     const g = this.hud;
-    g.clear();
-    drawPanel(g, 6, 6, 224, 92, { alpha: 0.75 });
-    const x = 36;
-    const seg = (y, n, max, fill, empty) => {
-      const w = Math.min(16, Math.floor(184 / Math.max(1, max)) - 2);
-      for (let i = 0; i < max; i++) {
-        g.fillStyle(i < n ? fill : empty, 1);
-        g.fillRect(x + i * (w + 2), y, w, 12);
-        if (i < n) {
-          g.fillStyle(0xffffff, 0.25);
-          g.fillRect(x + i * (w + 2), y, w, 2);
+    // solo se redibuja cuando cambia algún valor (ahorra trabajo en celulares)
+    const hp = Math.max(0, Math.ceil(p.hp));
+    const atp = Math.floor(p.atp);
+    const key = `${hp}/${s.maxHp}|${p.armor}/${s.maxArmor}|${atp}/${s.maxAtp}`;
+    if (key !== this.hudKey) {
+      this.hudKey = key;
+      g.clear();
+      drawPanel(g, 6, 6, 224, 92, { alpha: 0.75 });
+      const x = 36;
+      const w = 184;
+      const bar = (y, v, max, fill, back) => {
+        g.fillStyle(0x12060c, 1);
+        g.fillRect(x - 2, y - 2, w + 4, 20);
+        g.fillStyle(back, 1);
+        g.fillRect(x, y, w, 16);
+        const fw = max > 0 ? Math.round((w * Math.max(0, Math.min(v, max))) / max) : 0;
+        if (fw > 0) {
+          g.fillStyle(fill, 1);
+          g.fillRect(x, y, fw, 16);
+          g.fillStyle(0xffffff, 0.28);
+          g.fillRect(x, y, fw, 3);
+          g.fillStyle(0x000000, 0.22);
+          g.fillRect(x, y + 13, fw, 3);
         }
-      }
-    };
-    seg(14, Math.ceil(p.hp), s.maxHp, 0xff5c7c, 0x3a1220);
-    seg(36, p.armor, s.maxArmor, 0xb8c6e8, 0x262a3a);
-    g.fillStyle(0x3a2a10, 1);
-    g.fillRect(x, 58, 136, 12);
-    g.fillStyle(0xffd166, 1);
-    g.fillRect(x, 58, Math.round((136 * p.atp) / s.maxAtp), 12);
-    g.fillStyle(0xffffff, 0.25);
-    g.fillRect(x, 58, Math.round((136 * p.atp) / s.maxAtp), 2);
-    this.atpText.setText(`${Math.floor(p.atp)}`);
-    this.atpText.setPosition(x + 142, 54);
+        // marcas de cada punto (vida y membrana se cuentan en unidades)
+        if (max > 1 && max <= 24) {
+          g.fillStyle(0x12060c, 0.55);
+          for (let i = 1; i < max; i++) g.fillRect(x + Math.round((w * i) / max) - 1, y, 2, 16);
+        }
+      };
+      bar(14, hp, s.maxHp, 0xe0405c, 0x3a1220);
+      bar(36, p.armor, s.maxArmor, 0x9aa8cc, 0x262a3a);
+      bar(58, atp, s.maxAtp, 0xf0b93a, 0x3a2a10);
+      this.hpText.setText(`${hp}/${s.maxHp}`);
+      this.armorText.setText(`${p.armor}/${s.maxArmor}`);
+      this.atpText.setText(`${atp}/${s.maxAtp}`);
+    }
     // fila 4: proteínas (en la médula ósea, citocinas)
     this.protText.setText(this.gs.isHub ? `${t('citos')}: ${Save.citos}` : `${this.gs.run.proteins}`);
     this.floorText.setText(this.gs.isHub ? t('marrow') : `${t('floor')} ${floorLabel(this.gs.floorIndex)}`);
@@ -333,6 +355,10 @@ export class UIScene extends Phaser.Scene {
   drawMinimap() {
     const f = this.gs.floor;
     const g = this.mini;
+    // se redibuja solo cuando cambia algo del mapa
+    const key = `${this.W}x${this.H}|${Save.settings.debug ? 1 : 0}|${f.rooms.indexOf(this.gs.currentRoom)}|${f.rooms.map((r) => (r.visited ? 2 : r.known ? 1 : 0)).join('')}`;
+    if (key === this.miniKey) return;
+    this.miniKey = key;
     g.clear();
     const cw = 22;
     const ch = 14;
@@ -405,7 +431,8 @@ export class UIScene extends Phaser.Scene {
 
   drawBoss() {
     const b = this.gs.boss;
-    const g = this.hud;
+    const g = this.bossG;
+    g.clear();
     if (!b || !b.active) {
       this.bossName.setText('');
       return;

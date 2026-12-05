@@ -56,7 +56,9 @@ const BOSS_LAYOUT = [
 
 export function generateFloor(seed, floorIndex) {
   const R = rng(seed);
-  const target = 8 + Math.min(floorIndex, 3); // salas totales (incluye la tienda)
+  // salas totales: inicio, mejora, tienda y salida/jefe + 3-4 de combate.
+  // Pisos cortos (como en los roguelikes de acción actuales): se avanza más seguido.
+  const target = 7 + Math.min(1, floorIndex % 3);
   const grid = new Map();
   const key = (x, y) => `${x},${y}`;
   const rooms = [];

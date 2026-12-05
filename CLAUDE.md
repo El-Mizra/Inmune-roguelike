@@ -50,12 +50,13 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
 
 ## Estado actual
 
-- **Células jugables:** neutrófilo (proyectiles + NET), macrófago (cuerpo a cuerpo + activación M1), célula NK (perforina + sinapsis; detecta al melanoma camuflado), linfocito T CD8 (granzimas, aprende durante la partida y tiene expansión clonal con aliados) y linfocito B (anticuerpos que opsonizan (+30% de daño recibido) y neutralizan virus; ráfaga de célula plasmática).
+- **Células jugables:** neutrófilo (proyectiles + NET), macrófago (cuerpo a cuerpo de barrido amplio con empuje; fagocitar devuelve membrana; + activación M1), célula NK (perforina + sinapsis; detecta al melanoma camuflado), linfocito T CD8 (granzimas, aprende durante la partida y tiene expansión clonal con aliados) y linfocito B (anticuerpos que opsonizan (+30% de daño recibido) y neutralizan virus; ráfaga de célula plasmática).
 - **Zonas** (`src/data/zones.js`; 2 pisos por zona, la partida las recorre en orden; `floorLabel()` da "2-1"):
   - **Zona 1, la piel:** S. aureus, S. pyogenes, P. aeruginosa, Candida y HSV-1. Jefes: MRSA y melanoma.
   - **Zona 2, el intestino** (tileset `tiles_gut`, anfitriones `entero`): Salmonella (se esconde en células), E. coli O157:H7 (charcos de toxina Shiga con `spawnHazard`), rotavirus (infecta como el herpes) y Giardia (se adhiere y se blinda). Jefes: Giardia gigante (embiste, se adhiere y dispara en anillo, se divide) y C. difficile (toxinas, nubes y espora invulnerable).
   - **Jefes:** solo en el último piso de cada zona (`isBossFloor`), elegido al azar entre `ZONES[z].bosses` con la semilla de la partida (`bossFor`). Los demás pisos acaban en una sala de salida con portal (`spawnPortal`). `FLOOR_BOSSES` ya no se usa.
-  - Para añadir una zona: entrada en `ZONES`, tileset y decoración en `sprites.js` (decoración: 6 marcos por zona), 2 entradas en `FLOOR_POOLS` y sus jefes en `ZONES[z].bosses`.
+  - **3 pisos por zona** (`FLOORS_PER_ZONE`), cortos: 3-4 salas de combate con 2 oleadas cada una, más mejora, tienda y salida o jefe. Las partidas guardadas llevan `run.v = 2`; las de la estructura anterior se descartan.
+  - Para añadir una zona: entrada en `ZONES`, tileset y decoración en `sprites.js` (decoración: 6 marcos por zona), 3 entradas en `FLOOR_POOLS`, sus jefes en `ZONES[z].bosses` y sus pistas `explore_<id>` y `boss_<id>` en `TRACKS` (`sfx.js`).
 - **Sistemas:** 15 mejoras, enciclopedia y memoria inmunológica entre partidas.
 - **Desbloqueo de células** (`unlock` en `cells.js`, `isUnlocked()`):
   - Neutrófilo: libre desde el principio.
@@ -80,6 +81,14 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
 - **Guardado:** la partida se guarda al empezar cada piso (`Save.saveRun`) y se retoma desde el menú con "Continuar".
 - **15 mejoras**, incluida *Degranulación masiva* (disparo triple; `stats.multishot`).
 - **Controles táctiles:** joystick fijo o flotante y tamaño normal o grande (Ajustes).
+- **Fluidez y estabilidad:**
+  - La cámara sigue a la célula sin redondear a píxeles del mundo; solo se redondean los vértices a píxeles de pantalla (`renderRoundPixels`). No vuelvas a usar `roundPixels` en la cámara principal: con zoom 4 el desplazamiento iba a saltos.
+  - La física usa paso variable (`fixedStep: false`); el truco de velocidad se aplica en `world.update`.
+  - `src/systems/guard.js`: un error en un fotograma ya no congela el juego (Phaser deja de pedir fotogramas si uno falla). Los errores se guardan en `localStorage['inmune.errors']`. Si se repiten, o se pierde el contexto WebGL, aparece un aviso con "Seguir", "Menú" y "Recargar".
+  - El HUD y el minimapa solo se redibujan cuando cambian.
+  - Las puertas cerradas son baldosas sólidas para la célula (`setDoorTiles`), así no tiembla al empujarlas.
+- **Audio:** música y efectos por separado (`Save.settings.music` y `Save.settings.sfx`). Las pistas están en `TRACKS` de `sfx.js` (menú, médula, exploración y jefe por zona) y se programan con el reloj de audio.
+- **Iconos de mejoras:** `src/gfx/icons.js` (texturas `up_<id>`); se ven en las cartas de elección y en la cuadrícula de la pausa, junto con los acompañantes.
 - **Build para celular:** `npm run build:single` genera `dist-single/index.html`, el juego completo en un solo archivo.
 - **Arte:**
   - Contorno selectivo (`Painter.outline`: más claro en el lado iluminado) y tramado en las esferas grandes (`blob`). Los colores aceptan alfa (`#rrggbbaa`).

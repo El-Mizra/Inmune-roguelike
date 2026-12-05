@@ -75,10 +75,10 @@ export const CELLS = {
     name: { es: 'Macrófago', en: 'Macrophage' },
     branch: 'innate',
     stats: {
-      maxHp: 7,
-      maxArmor: 2,
+      maxHp: 8,
+      maxArmor: 3,
       maxAtp: 100,
-      speed: 92,
+      speed: 96,
       damage: 4,
       fireRate: 2.4, // zarpazos por segundo
       range: 30,
@@ -86,12 +86,13 @@ export const CELLS = {
     },
     weapon: {
       type: 'melee',
-      reach: 26,
-      arc: 2.0, // radianes
+      reach: 34,
+      arc: 2.6, // radianes
+      knockback: 170,
       name: { es: 'Pseudópodos (fagocitosis)', en: 'Pseudopods (phagocytosis)' },
       desc: {
-        es: 'Ataque cuerpo a cuerpo que engulle microbios pequeños (+ATP) y destruye proyectiles enemigos.',
-        en: 'Melee attack that engulfs small microbes (+ATP) and destroys enemy projectiles.',
+        es: 'Barrido amplio que empuja a los enemigos, engulle microbios pequeños (+ATP y +1 de membrana) y destruye proyectiles.',
+        en: 'Wide sweep that pushes enemies back, engulfs small microbes (+ATP and +1 membrane) and destroys projectiles.',
       },
     },
     skill: {
@@ -115,6 +116,7 @@ export const CELLS = {
       es: [
         'Su nombre significa "gran comedor" en griego. Un solo macrófago puede fagocitar cientos de bacterias.',
         'Atrapa microbios con pseudópodos (extensiones de su membrana) y los digiere dentro del fagolisosoma.',
+        'Tras digerir al microbio, gran parte de la membrana del fagosoma se recicla y vuelve a la superficie de la célula.',
         'Al activarse con IFN-γ (activación M1 o "clásica") se vuelve mucho más agresivo y libera TNF-α e IL-1.',
         'Presenta fragmentos de lo que se come a los linfocitos T: conecta la inmunidad innata con la adaptativa.',
         'También limpia células muertas y ayuda a reparar tejidos (macrófagos M2).',
@@ -122,6 +124,7 @@ export const CELLS = {
       en: [
         'Its name means "big eater" in Greek. A single macrophage can phagocytose hundreds of bacteria.',
         'It traps microbes with pseudopods (membrane extensions) and digests them inside the phagolysosome.',
+        'After digesting the microbe, much of the phagosome membrane is recycled back to the cell surface.',
         'When activated by IFN-γ (M1 or "classical" activation) it becomes far more aggressive and releases TNF-α and IL-1.',
         'It presents fragments of what it eats to T cells: it links innate and adaptive immunity.',
         'It also clears dead cells and helps repair tissue (M2 macrophages).',

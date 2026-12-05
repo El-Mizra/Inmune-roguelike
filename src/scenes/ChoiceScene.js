@@ -37,11 +37,14 @@ export class ChoiceScene extends Phaser.Scene {
       const u = UPGRADES[id];
       const c = this.add.container(x0 + i * (cw + 14), y0);
       const g = this.add.graphics();
-      // lo primero que se lee es qué hace; la molécula y el dato real van debajo
-      const eff = body(this, cw / 2, 16, L(u.effect), 28, COLORS.gold, { align: 'center', wordWrap: { width: cw - 20 } }).setOrigin(0.5, 0);
+      // icono de la molécula; después, lo primero que se lee es qué hace
+      const slot = this.add.graphics();
+      drawPanel(slot, cw / 2 - 30, 12, 60, 60, { fill: 0x12060c, border: COLORS.border });
+      const icon = this.add.image(cw / 2, 42, `up_${id}`).setScale(3);
+      const eff = body(this, cw / 2, 82, L(u.effect), 28, COLORS.gold, { align: 'center', wordWrap: { width: cw - 20 } }).setOrigin(0.5, 0);
       const name = body(this, cw / 2, eff.y + eff.height + 10, L(u.name), 22, COLORS.green, { align: 'center', wordWrap: { width: cw - 20 } }).setOrigin(0.5, 0);
       const fact = body(this, 14, name.y + name.height + 12, L(u.fact), 22, COLORS.text, { wordWrap: { width: cw - 28 } });
-      c.add([g, eff, name, fact]);
+      c.add([g, slot, icon, eff, name, fact]);
       return { id, i, c, g, h: fact.y + fact.height + 18 };
     });
     const ch = Math.min(maxH, Math.max(...cards.map((k) => k.h)));

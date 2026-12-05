@@ -1,4 +1,5 @@
 import { makeTexture, rng } from './painter.js';
+import { generateUpgradeIcons } from './icons.js';
 
 // Paletas inspiradas en tinciones histológicas reales:
 // - Giemsa/Wright para leucocitos (núcleo morado, citoplasma rosa pálido).
@@ -677,6 +678,7 @@ function drawVignette(scene) {
 }
 
 export function generateTextures(scene) {
+  generateUpgradeIcons(scene);
   makeTexture(scene, 'decor', 16, 16, 12, drawDecor);
   makeTexture(scene, 'shadow', 12, 5, 1, (p) => p.ellipse(6, 2.5, 6, 2.5, '#000000'));
   drawVignette(scene);

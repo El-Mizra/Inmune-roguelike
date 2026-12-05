@@ -516,7 +516,15 @@ export const FLOOR_POOLS = [
     ['spyogenes', 3],
     ['paeruginosa', 3],
   ],
-  // Piso 1-2: la infección avanza; aparecen hongos y virus.
+  // Piso 1-2: la infección avanza; aparecen los primeros hongos y virus.
+  [
+    ['saureus', 4],
+    ['spyogenes', 3],
+    ['paeruginosa', 3],
+    ['calbicans', 2],
+    ['hsv1', 2],
+  ],
+  // Piso 1-3: infección mixta antes del jefe.
   [
     ['saureus', 4],
     ['spyogenes', 2],
@@ -528,10 +536,16 @@ export const FLOOR_POOLS = [
   [
     ['salmonella', 4],
     ['ecoli', 3],
+    ['rotavirus', 2],
+  ],
+  // Piso 2-2: llegan los parásitos.
+  [
+    ['salmonella', 4],
+    ['ecoli', 3],
     ['giardia', 3],
     ['rotavirus', 2],
   ],
-  // Piso 2-2: la infección intestinal se complica.
+  // Piso 2-3: la infección intestinal se complica.
   [
     ['salmonella', 3],
     ['ecoli', 3],

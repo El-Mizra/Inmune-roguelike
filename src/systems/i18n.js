@@ -22,6 +22,8 @@ const STR = {
     aimHelp_assist: 'Apuntas tú, con un pequeño imán hacia el enemigo.',
     aimHelp_auto: 'Se apunta solo al enemigo más cercano.',
     sound: 'Sonido',
+    musicLbl: 'Música',
+    sfxLbl: 'Efectos',
     on: 'Sí',
     off: 'No',
     paused: 'Pausa',
@@ -185,6 +187,7 @@ const STR = {
     statsLabel: 'Estadísticas',
     tapToChoose: 'Elige una',
     upgradesTaken: 'Moléculas obtenidas',
+    pauseTapIcon: 'Toca un icono para ver qué hace.',
   },
   en: {
     title: 'IMMUNE',
@@ -205,6 +208,8 @@ const STR = {
     aimHelp_assist: 'You aim, with a small magnet toward enemies.',
     aimHelp_auto: 'Aims at the nearest enemy for you.',
     sound: 'Sound',
+    musicLbl: 'Music',
+    sfxLbl: 'Effects',
     on: 'On',
     off: 'Off',
     paused: 'Paused',
@@ -368,6 +373,7 @@ const STR = {
     statsLabel: 'Stats',
     tapToChoose: 'Pick one',
     upgradesTaken: 'Molecules obtained',
+    pauseTapIcon: 'Tap an icon to see what it does.',
   },
 };
 

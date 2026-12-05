@@ -19,8 +19,12 @@ Objetivo: un juego estilo *Soul Knight* que se juegue igual de bien en **celular
 
 ## Fase 3. Calidad
 - [ ] Arte hecho a mano: hojas de sprites con animación de caminar, atacar y morir (Aseprite o LibreSprite) que reemplacen las texturas generadas en `src/gfx/sprites.js` usando la misma clave.
-- [ ] Música compuesta por zona y mezcla de volumen (música y efectos por separado en Ajustes).
+- [x] Música por zona y por jefe (procedural, `TRACKS` en `sfx.js`) y música y efectos por separado en Ajustes.
 - [x] Tutorial opcional (pasos guiados en la médula y el primer piso, más consejos durante la partida).
+- [x] Movimiento fluido en pantallas de 60, 90 y 120 Hz; red de seguridad contra congelamientos (`guard.js`).
+- [x] Iconos de mejoras en las cartas y en la pausa; HUD con valores numéricos.
+- [ ] Sinergias entre mejoras (combinaciones que se potencian), muy valoradas en los roguelikes actuales.
+- [ ] Sala inicial con las células para elegir caminando (como un "vestíbulo"), en lugar del menú.
 - [ ] Guardado en la nube (opcional, más adelante).
 
 ## Fase 4. Apps nativas

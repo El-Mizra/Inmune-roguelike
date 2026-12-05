@@ -16,7 +16,9 @@ export const ZONES = [
   },
 ];
 
-export const FLOORS_PER_ZONE = 2;
+// 3 pisos cortos por zona (x-1, x-2 y x-3 con jefe): partidas con más
+// avance y menos salas por piso, para que no se hagan monótonas.
+export const FLOORS_PER_ZONE = 3;
 export const TOTAL_FLOORS = ZONES.length * FLOORS_PER_ZONE;
 // Como en Soul Knight, solo el último piso de cada zona tiene jefe; los demás acaban en un portal.
 export const isBossFloor = (floor) => floor % FLOORS_PER_ZONE === FLOORS_PER_ZONE - 1;

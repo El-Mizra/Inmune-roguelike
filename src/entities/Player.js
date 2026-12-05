@@ -122,7 +122,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const base = Math.atan2(dirY, dirX);
     if (this.cell.weapon.type === 'melee') {
       const w = this.cell.weapon;
-      scene.meleeSwing(this.x, this.y, base, { reach: w.reach, arc: w.arc, damage: this.stats.damage * (buff ? 1.5 : 1) });
+      scene.meleeSwing(this.x, this.y, base, { reach: w.reach, arc: w.arc, knockback: w.knockback || 0, damage: this.stats.damage * (buff ? 1.5 : 1) });
       return;
     }
     const ang = base + Phaser.Math.FloatBetween(-this.stats.spread, this.stats.spread);

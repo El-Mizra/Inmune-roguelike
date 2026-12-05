@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { Music } from '../systems/sfx.js';
 import { t } from '../systems/i18n.js';
 import { Save } from '../systems/storage.js';
 import { title, body, button, panel, restartOnResize, COLORS } from '../systems/ui.js';
@@ -54,7 +55,17 @@ export class SettingsScene extends Phaser.Scene {
       (v) => Save.setSetting('aim', v),
     );
     body(this, px + 24, py + 140, t(`aimHelp_${s.aim}`), 22, COLORS.textDim, { wordWrap: { width: pw - 48 } });
-    row(py + 188, t('sound'), [[true, t('on')], [false, t('off')]], s.sound, (v) => Save.setSetting('sound', v));
+    // música y efectos por separado: se puede jugar solo con efectos, solo con música o en silencio
+    body(this, px + 24, py + 188 - 12, t('sound'), 24, COLORS.text);
+    const tw = Math.min(200, (pw - 220) / 2 - 8);
+    [['music', t('musicLbl')], ['sfx', t('sfxLbl')]].forEach(([key, label], i) => {
+      const on = s[key] !== false;
+      button(this, px + 210 + tw / 2 + i * (tw + 8), py + 188, tw, 36, `${label}: ${on ? t('on') : t('off')}`, () => {
+        Save.setSetting(key, !on);
+        Music.refresh();
+        restart();
+      }, { size: 10, selected: on });
+    });
 
     row(py + 233, t('names'), [['simple', t('names_simple_label')], ['science', t('names_science_label')]], s.names, (v) => Save.setSetting('names', v));
     button(this, px + pw - 58, py + 278, 96, 36, t('stickAdjust'), () => {
