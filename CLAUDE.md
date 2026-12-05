@@ -81,7 +81,12 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
 - **15 mejoras**, incluida *Degranulación masiva* (disparo triple; `stats.multishot`).
 - **Controles táctiles:** joystick fijo o flotante y tamaño normal o grande (Ajustes).
 - **Build para celular:** `npm run build:single` genera `dist-single/index.html`, el juego completo en un solo archivo.
-- **Arte:** sombras, decoración de la dermis (`decor`), partículas ambientales, viñeta, anillo de lisis y pseudópodo al moverse.
+- **Arte:**
+  - Contorno selectivo (`Painter.outline`: más claro en el lado iluminado) y tramado en las esferas grandes (`blob`). Los colores aceptan alfa (`#rrggbbaa`).
+  - Células jugables con 8 cuadros (`CELL_FRAMES`, `cellBody` en `sprites.js`): 0-3 reposo y 4-7 migración con lamelipodio y urópodo. Animaciones `<texture>_idle` y `<texture>_move`; `GameScene.animateCell` las elige y voltea con `flipX`.
+  - Sombras de las células dibujadas en `postupdate` (no se quedan atrás) y sombras de los muros (`drawWallShadows`).
+  - Halo aditivo (`glowAt`, textura `glow`) en el portal, la vesícula y los destellos de `burstFx`. Portal en espiral de 6 cuadros.
+  - Decoración de la dermis (`decor`) solo con giros rectos, partículas ambientales, viñeta y anillo de lisis.
 
 ## Próximos pasos sugeridos
 

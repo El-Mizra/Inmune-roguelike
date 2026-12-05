@@ -341,8 +341,9 @@ export class UIScene extends Phaser.Scene {
     const oy = 12;
     drawPanel(g, ox - 8, oy - 6, 5 * (cw + gap) - gap + 16, 5 * (ch + gap) - gap + 12, { alpha: 0.6 });
     const pos = (r) => [ox + r.gx * (cw + gap), oy + r.gy * (ch + gap)];
-    // pasillos (rectángulos sólidos: las líneas finas se perdían al escalar)
-    g.fillStyle(0x8f3f4f, 1);
+    const shown = (r) => r.visited || r.known;
+    // pasillos de 2 px desde las salas visitadas hacia todas sus vecinas
+    g.fillStyle(0xb0606f, 1);
     for (const r of f.rooms) {
       if (!r.visited) continue;
       for (const id of r.links) {
@@ -354,20 +355,18 @@ export class UIScene extends Phaser.Scene {
         g.fillRect(x0, y0, Math.abs(bx - ax) + 2, Math.abs(by - ay) + 2);
       }
     }
+    // Salas con borde de 2 px: con escalas no enteras (pantallas 720p, por
+    // ejemplo) las líneas de 1 px desaparecían en algunos lados.
     for (const r of f.rooms) {
-      if (!r.visited && !r.known) continue;
+      if (!shown(r)) continue;
       const [x, y] = pos(r);
       const cur = r === this.gs.currentRoom;
-      let fill = r.visited ? 0x6e2c3b : 0x2a0f1c;
+      g.fillStyle(r.visited ? 0xe0a0a3 : 0x9a4a5c, 1);
+      g.fillRect(x, y, cw, ch);
+      let fill = r.visited ? 0x6e2c3b : 0x3a1424;
       if (cur) fill = 0xc7787f;
       g.fillStyle(fill, 1);
-      g.fillRect(x, y, cw, ch);
-      // borde de 1 px dibujado con 4 rectángulos
-      g.fillStyle(r.visited ? 0xe0a0a3 : 0x8f3f4f, 1);
-      g.fillRect(x, y, cw, 1);
-      g.fillRect(x, y + ch - 1, cw, 1);
-      g.fillRect(x, y, 1, ch);
-      g.fillRect(x + cw - 1, y, 1, ch);
+      g.fillRect(x + 2, y + 2, cw - 4, ch - 4);
       if (r.type === 'boss') {
         // rojo: jefe · cian: salida (portal) en pisos sin jefe
         g.fillStyle(this.gs.bossFloor ? 0xff3b3b : 0x8ee0e0, 1);
@@ -375,10 +374,13 @@ export class UIScene extends Phaser.Scene {
       } else if (r.type === 'treasure') {
         g.fillStyle(0xffd166, 1);
         g.fillRect(x + cw / 2 - 2, y + ch / 2 - 2, 4, 4);
+      } else if (r.type === 'shop') {
+        g.fillStyle(0x8ee0b0, 1);
+        g.fillRect(x + cw / 2 - 2, y + ch / 2 - 2, 4, 4);
       }
       if (cur) {
         g.fillStyle(0xffffff, 1);
-        g.fillRect(x + cw / 2 - 1, y + ch / 2 - 1, 2, 2);
+        g.fillRect(x + cw / 2 - 2, y + ch / 2 - 2, 4, 4);
       }
     }
     // botón de pausa (a la izquierda del minimapa)

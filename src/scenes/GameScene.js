@@ -180,7 +180,11 @@ export class GameScene extends Phaser.Scene {
     this.lockBossRoom();
     this.aimG = this.add.graphics().setDepth(20);
     this.shadowG = this.add.graphics().setDepth(2);
-    this.podG = this.add.graphics().setDepth(9);
+    // las sombras se dibujan después del paso de física: así no se quedan
+    // un cuadro atrás de la célula cuando se mueve rápido
+    this.events.on('postupdate', this.drawShadows, this);
+    this.events.once('shutdown', () => this.events.off('postupdate', this.drawShadows, this));
+    this.drawWallShadows();
     this.allies = [];
     this.scatterDecor();
     this.vendors = [];
@@ -254,6 +258,7 @@ export class GameScene extends Phaser.Scene {
 
     if (!p.dead) this.handleInput(dt);
     p.tick(this.gt, dt);
+    if (!p.dead) this.animateCell(p, p.cell.texture, p.aim.x);
     this.updateSynapse();
     this.updateAllies();
 
@@ -267,7 +272,6 @@ export class GameScene extends Phaser.Scene {
     this.updateVendors();
     this.updateHelpers(dt);
     this.updatePickups(dt);
-    this.drawShadows();
     this.updateRooms();
     this.updateTutorial();
     this.bossLockHint();
@@ -578,7 +582,7 @@ export class GameScene extends Phaser.Scene {
       const c = this.physics.add.sprite(p.x + Math.cos(a) * 10, p.y + Math.sin(a) * 10, 'tcell', 0).setDepth(9);
       c.play('tcell_idle');
       c.setTint(0xd8ffe8);
-      c.body.setCircle(4, 3, 3);
+      c.body.setCircle(4, c.width / 2 - 4, c.height / 2 - 4);
       c.until = this.gt + duration;
       c.nextHit = 0;
       c.setScale(0);
@@ -620,6 +624,7 @@ export class GameScene extends Phaser.Scene {
         }
       } else if (Phaser.Math.Distance.Between(c.x, c.y, p.x, p.y) > 22) this.physics.moveToObject(c, p, 100);
       else c.setVelocity(0, 0);
+      this.animateCell(c, 'tcell', best ? best.x - c.x : 0);
     }
     this.allies = this.allies.filter((c) => !c.done);
   }
@@ -1207,6 +1212,7 @@ export class GameScene extends Phaser.Scene {
     const portal = this.physics.add.sprite(x, y, 'portal', 0).setDepth(3).play('portal_spin');
     portal.body.setCircle(8, 4, 4);
     portal.body.setImmovable(true);
+    this.glowAt(x, y, 0x4aa3b8, 2.5, 1, 0.9);
     this.floatText(x, y - 22, t('portal'), '#8ee0e0', 4000);
     let used = false;
     this.physics.add.overlap(this.player, portal, () => {
@@ -1255,13 +1261,13 @@ export class GameScene extends Phaser.Scene {
     v.body.setCircle(8, 2, 6);
     v.body.setImmovable(true);
     this.tweens.add({ targets: v, scale: { from: 0, to: 1 }, duration: 300, ease: 'Back.easeOut' });
-    const glow = this.add.circle(x, y - 4, 12, 0xff8fb0, 0.25).setDepth(5);
-    this.tweens.add({ targets: glow, scale: 1.5, alpha: 0, duration: 900, repeat: -1 });
+    const glow = this.glowAt(x, y - 8, 0xff8fb0, 5, 1, 0.85);
     this.floatText(x, y - 24, t('pedestalHint'), '#ffd0ea', 2500);
     let taken = false;
     this.physics.add.overlap(this.player, v, () => {
       if (taken || this.ending) return;
       taken = true;
+      this.tweens.killTweensOf(glow);
       glow.destroy();
       this.burstFx(v.x, v.y - 6, 0xff8fb0, 14);
       v.destroy();
@@ -1542,27 +1548,81 @@ export class GameScene extends Phaser.Scene {
           .image((tx + 0.5) * TILE, (ty + 0.5) * TILE, 'decor', frame)
           .setDepth(1)
           .setAlpha(0.75)
-          .setAngle(frame === 2 || frame === 3 ? Phaser.Math.RND.pick([0, 90]) : Phaser.Math.Between(-20, 20));
+          // solo giros rectos y volteos: un ángulo cualquiera deforma los píxeles
+          .setAngle(frame % 6 === 2 || frame % 6 === 3 ? Phaser.Math.RND.pick([0, 90]) : 0)
+          .setFlipX(Math.random() < 0.5);
       }
     }
   }
 
-  // Sombras bajo las células para que "floten" sobre el tejido.
+  // Animación de una célula jugable: reposo o migración (lamelipodio delante).
+  // Mira hacia donde se mueve; quieta, hacia donde apunta.
+  animateCell(s, tex, faceX = 0) {
+    const v = s.body.velocity;
+    const moving = v.x * v.x + v.y * v.y > 100;
+    s.play(`${tex}_${moving ? 'move' : 'idle'}`, true);
+    const fx = moving && Math.abs(v.x) > 8 ? v.x : faceX;
+    if (Math.abs(fx) > 0.05) s.setFlipX(fx < 0);
+  }
+
+  // Sombras bajo las células para que "floten" sobre el tejido. Se redondean a
+  // píxeles enteros para que no tiemblen.
   drawShadows() {
     const g = this.shadowG;
+    if (!g || !g.active) return;
     g.clear();
     g.fillStyle(0x000000, 0.28);
+    const R = Math.round;
     const p = this.player;
-    if (p.active && !p.dead) g.fillEllipse(p.x, p.y + 7, 13, 4);
+    if (p && p.active && !p.dead && p.alpha > 0.5) {
+      const r = p.cell.bodyRadius || 5;
+      g.fillEllipse(R(p.x), R(p.y + r + 1), r * 2 + 1, 4);
+    }
     for (const e of this.enemies.getChildren()) {
       if (!e.active || e.alpha < 0.5) continue;
       const w = Math.max(6, e.radius * 2.2);
-      g.fillEllipse(e.x, e.y + e.radius + 1, w, Math.max(3, w * 0.3));
+      g.fillEllipse(R(e.x), R(e.y + e.radius + 1), w, Math.max(3, w * 0.3));
     }
-    for (const c of this.allies) if (c.active) g.fillEllipse(c.x, c.y + 6, 10, 3);
+    for (const c of this.allies) if (c.active) g.fillEllipse(R(c.x), R(c.y + 5), 9, 3);
+  }
+
+  // Sombra que proyectan los muros sobre el suelo (luz desde arriba a la
+  // izquierda): franja oscura bajo la cara del muro y a su derecha.
+  drawWallShadows() {
+    const f = this.floor;
+    const g = this.add.graphics().setDepth(0.5);
+    const solid = (x, y) => !f.isFloor(x, y);
+    for (let y = 0; y < f.tiles.length; y++) {
+      for (let x = 0; x < f.tiles[y].length; x++) {
+        if (!f.isFloor(x, y)) continue;
+        const px = x * TILE;
+        const py = y * TILE;
+        if (solid(x, y - 1)) {
+          g.fillStyle(0x000000, 0.26);
+          g.fillRect(px, py, TILE, 2);
+          g.fillStyle(0x000000, 0.13);
+          g.fillRect(px, py + 2, TILE, 2);
+        }
+        if (solid(x - 1, y)) {
+          g.fillStyle(0x000000, 0.18);
+          g.fillRect(px, py + (solid(x, y - 1) ? 4 : 0), 2, TILE - (solid(x, y - 1) ? 4 : 0));
+        }
+      }
+    }
+  }
+
+  // Halo de luz aditivo con un latido suave (portal, vesícula, destellos).
+  glowAt(x, y, tint, depth, scale = 1, alpha = 0.8, pulse = true) {
+    const g = this.add.image(Math.round(x), Math.round(y), 'glow').setTint(tint).setDepth(depth).setScale(scale).setAlpha(alpha);
+    g.setBlendMode(Phaser.BlendModes.ADD);
+    if (pulse) this.tweens.add({ targets: g, alpha: alpha * 0.45, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    return g;
   }
 
   burstFx(x, y, color, count = 10) {
+    // destello breve
+    const flash = this.glowAt(x, y, color, 12, count > 16 ? 1 : 0.5, 1, false);
+    this.tweens.add({ targets: flash, alpha: 0, duration: 220, onComplete: () => flash.destroy() });
     // anillo de lisis (la membrana se rompe)
     const ring = this.add.circle(x, y, 3).setStrokeStyle(1, color, 0.9).setDepth(12);
     this.tweens.add({ targets: ring, radius: 8 + count * 0.4, alpha: 0, duration: 260, onComplete: () => ring.destroy() });
@@ -1570,7 +1630,8 @@ export class GameScene extends Phaser.Scene {
       speed: { min: 30, max: 110 },
       lifespan: { min: 250, max: 550 },
       scale: { start: 1, end: 0 },
-      tint: color,
+      // fragmentos de membrana del color de la célula y algunos más claros
+      tint: [color, color, 0xffffff],
       emitting: false,
     });
     em.setDepth(12);

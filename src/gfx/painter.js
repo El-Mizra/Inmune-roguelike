@@ -9,6 +9,18 @@ export function hexToRgb(hex) {
   return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
 
+// Alfa opcional en colores de 8 dígitos (#rrggbbaa); por defecto opaco.
+function hexAlpha(hex) {
+  return hex.length === 9 ? parseInt(hex.slice(7, 9), 16) : 255;
+}
+
+// Mezcla dos colores hex (t = 0 → a, 1 → b).
+export function mix(a, b, t) {
+  const A = hexToRgb(a);
+  const B = hexToRgb(b);
+  return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('');
+}
+
 // Generador pseudoaleatorio determinista (mulberry32).
 export function rng(seed) {
   let a = seed >>> 0;
@@ -88,7 +100,9 @@ export class Painter {
         if (wobble) d /= wobble(Math.atan2(dy, dx));
         if (d > 1) continue;
         const nz = Math.sqrt(Math.max(0, 1 - d * d));
-        const light = (dx * lx + dy * ly) * 0.8 + nz * 0.6;
+        let light = (dx * lx + dy * ly) * 0.8 + nz * 0.6;
+        // tramado en damero en las esferas grandes: suaviza el paso entre tonos
+        if (r >= 5.5) light += (x + y) & 1 ? 0.035 : -0.035;
         let c = pal[1];
         if (light < 0.25) c = pal[0];
         else if (light > 0.82 && pal[3]) c = pal[3];
@@ -98,27 +112,36 @@ export class Painter {
     }
   }
 
-  // Contorno de 1px alrededor de todo lo dibujado.
+  // Contorno de 1px alrededor de todo lo dibujado. Es "selectivo", como en el
+  // pixel art clásico: en el lado de la sombra (abajo/derecha) usa el color
+  // oscuro tal cual y en el lado iluminado (arriba/izquierda) una mezcla con el
+  // color vecino, así la silueta se lee sin parecer recortada con tijera.
   outline(c, diagonal = false) {
     const copy = this.px.slice();
+    const n = [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ];
+    if (diagonal) n.push([1, 1], [-1, -1], [1, -1], [-1, 1]);
     for (let y = 0; y < this.h; y++) {
       for (let x = 0; x < this.w; x++) {
         if (copy[y * this.w + x]) continue;
-        const n = [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-        ];
-        if (diagonal) n.push([1, 1], [-1, -1], [1, -1], [-1, 1]);
+        let lit = null;
+        let shade = false;
         for (const [ox, oy] of n) {
           const xx = x + ox;
           const yy = y + oy;
-          if (xx >= 0 && yy >= 0 && xx < this.w && yy < this.h && copy[yy * this.w + xx]) {
-            this.px[y * this.w + x] = c;
-            break;
-          }
+          if (xx < 0 || yy < 0 || xx >= this.w || yy >= this.h) continue;
+          const nb = copy[yy * this.w + xx];
+          if (!nb) continue;
+          // vecino a la derecha o abajo: este píxel está en el borde iluminado
+          if (ox >= 0 && oy >= 0 && (ox || oy)) lit = lit || nb;
+          else shade = true;
         }
+        if (!lit && !shade) continue;
+        this.px[y * this.w + x] = shade || lit.length > 7 ? c : mix(lit, c, 0.62);
       }
     }
   }
@@ -148,7 +171,7 @@ export class Painter {
       img.data[i * 4] = r;
       img.data[i * 4 + 1] = g;
       img.data[i * 4 + 2] = b;
-      img.data[i * 4 + 3] = 255;
+      img.data[i * 4 + 3] = hexAlpha(c);
     }
     ctx.putImageData(img, ox, oy);
   }

@@ -42,53 +42,101 @@ function wob(seed, amp = 0.08, freq = 5) {
 }
 
 // ---------- Células jugables ----------
+// Cada célula tiene 8 cuadros: 0-3 reposo (la membrana "respira") y 4-7
+// migración hacia la derecha (en el juego se voltea con flipX). Al migrar, los
+// leucocitos se polarizan: delante extienden un lamelipodio fino y rizado
+// (red de actina) y detrás arrastran el urópodo, con el núcleo hacia atrás.
+export const CELL_FRAMES = 8;
+
+function cellBody(p, f, cx, cy, r, pal, amp = 0.06, freq = 4) {
+  const ph = (f % 4) * (Math.PI / 2);
+  const s = Math.sin(ph);
+  // la forma oscila poco alrededor de una base: si cambia mucho entre cuadros
+  // la célula parece temblar
+  const shape = wob(1.3 + 0.3 * s, amp * 0.8, freq);
+  if (f < 4) {
+    p.blob(cx, cy, r * (1 - 0.03 * s), pal, shape, r * (1 + 0.03 * s));
+    return { x: cx, y: cy, n: 0, ph };
+  }
+  const rx = r * (1.08 + 0.05 * s);
+  const ry = r * (0.9 - 0.04 * s);
+  const bx = cx + 0.5;
+  const light = [pal[1], pal[2], pal[3] || pal[2], pal[3] || pal[2]];
+  // urópodo: pequeña cola que se arrastra detrás
+  p.blob(bx - rx + 0.4, cy + 1 + 0.4 * Math.cos(ph), Math.max(1.4, r * 0.26), pal);
+  // lamelipodio: lámina pálida y rizada que avanza delante
+  p.blob(bx + rx * 0.66, cy + 0.3, r * (0.56 + 0.05 * Math.cos(ph)), light, wob(ph, 0.09, 5), r * 0.8);
+  p.blob(bx, cy, rx, pal, shape, ry);
+  return { x: bx, y: cy, n: -0.9, ph };
+}
+
+// Gránulos fijos respecto al centro de la célula (no "hierven" entre cuadros).
+function granules(p, b, r, n, seed, color, on) {
+  const R = rng(seed);
+  for (let i = 0; i < n; i++) {
+    const a = R() * Math.PI * 2;
+    const d = Math.sqrt(R()) * r;
+    const x = Math.floor(b.x + Math.cos(a) * d);
+    const y = Math.floor(b.y + Math.sin(a) * d);
+    if (!on || on.includes(p.get(x, y))) p.set(x, y, color);
+  }
+}
 
 function drawNeutrophil(p, f) {
-  const R = rng(11);
-  p.blob(8, 8.5, 6.6, PAL.neuCyto, wob(f * 1.7, 0.07, 4));
+  const b = cellBody(p, f, 11, 8.5, 6.6, PAL.neuCyto, 0.07, 4);
   // gránulos del citoplasma
-  p.speckle(PAL.neuGranule, 9, R, [PAL.neuCyto[1], PAL.neuCyto[2]]);
-  // núcleo multilobulado (3-4 lóbulos conectados)
+  granules(p, b, 5.6, 12, 11, PAL.neuGranule, [PAL.neuCyto[1], PAL.neuCyto[2]]);
+  // núcleo multilobulado (3-4 lóbulos conectados) que se mece un poco
   const N = PAL.neuNucleus;
-  const lobes = f === 0 ? [[5.5, 7], [8.2, 5.8], [10.6, 7.6], [8.4, 10.2]] : [[5.8, 7.4], [8.2, 6.1], [10.4, 7.3], [8.1, 10.4]];
-  for (let i = 0; i < lobes.length - 1; i++) p.line(lobes[i][0], lobes[i][1], lobes[i + 1][0], lobes[i + 1][1], N[0]);
-  for (const [x, y] of lobes) p.blob(x, y, 1.7, N);
+  const ox = b.x - 8 + b.n;
+  const sw = Math.sin(b.ph) * 0.35;
+  const lobes = [[5.5, 7 + sw], [8.2, 5.8 - sw], [10.6, 7.6 + sw], [8.4, 10.2 - sw]];
+  for (let i = 0; i < lobes.length - 1; i++) p.line(lobes[i][0] + ox, lobes[i][1], lobes[i + 1][0] + ox, lobes[i + 1][1], N[0]);
+  for (const [x, y] of lobes) p.blob(x + ox, y, 1.7, N);
   p.outline(PAL.outline);
 }
 
 function drawMacrophage(p, f) {
-  p.blob(10, 10, 8.2, ['#8a6a55', '#b48d70', '#d4b08e', '#ecd0ad'], wob(2 + f, 0.16, 3));
-  const R = rng(5);
-  p.speckle('#7a4f3f', 10, R);
-  p.blob(9, 11, 3.2, ['#3f2a4e', '#5b3d72', '#7a5a94']);
+  const b = cellBody(p, f, 13, 10, 8.2, ['#8a6a55', '#b48d70', '#d4b08e', '#ecd0ad'], 0.16, 3);
+  // fagosomas: vacuolas con restos digeridos
+  granules(p, b, 6.8, 12, 5, '#7a4f3f', ['#b48d70', '#d4b08e', '#ecd0ad']);
+  p.disc(b.x + 3.2, b.y - 2.6, 1.2, '#e8cba6');
+  p.set(b.x + 3, b.y - 3, '#7a4f3f');
+  p.blob(b.x - 1 + b.n, b.y + 1, 3.2, ['#3f2a4e', '#5b3d72', '#7a5a94']);
   p.outline(PAL.outline);
 }
 
-function drawNK(p, f = 0) {
+function drawNK(p, f) {
   // linfocito grande y granular: núcleo arriñonado y gránulos azurófilos (perforina)
-  p.blob(8, 8.4, 6.2, ['#7d8fb0', '#a9b9d6', '#cfdaf0', '#eef3ff'], wob(f * 2.1, 0.06, 4));
-  p.blob(7.2, 7.6, 3.6, ['#2c2a5c', '#433f86', '#5c57ac']);
-  const g = f === 0 ? [[11, 10], [4, 11], [10, 4], [12, 7]] : [[11, 11], [5, 11], [11, 4], [12, 8]];
-  for (const [x, y] of g) p.set(x, y, '#d0395b');
+  const b = cellBody(p, f, 11, 8.4, 6.2, ['#7d8fb0', '#a9b9d6', '#cfdaf0', '#eef3ff'], 0.06, 4);
+  p.blob(b.x - 0.8 + b.n, b.y - 0.8, 3.6, ['#2c2a5c', '#433f86', '#5c57ac']);
+  const k = (f % 2) * 0.6;
+  const g = [[3, 1.6], [-4, 2.6 - k], [2, -4], [4, -1 + k]];
+  for (const [x, y] of g) p.set(b.x + x, b.y + y, '#d0395b');
   p.outline(PAL.outline);
 }
 
-function drawTcell(p, f = 0) {
+function drawTcell(p, f) {
   // linfocito pequeño: casi todo núcleo, con microvellosidades (receptores TCR) en la superficie
-  p.blob(7, 7, 5.6, ['#6aa087', '#93c7ad', '#bfe5d0', '#e6fff2'], wob(f * 1.9, 0.05, 6));
-  p.blob(7, 7.3, 4.2, ['#24314f', '#34477a', '#4b62a3']);
-  const tcr = f === 0 ? [[7, 0], [13, 6], [1, 9], [11, 12]] : [[8, 0], [13, 8], [1, 6], [10, 13]];
-  for (const [x, y] of tcr) p.set(x, y, '#e6fff2');
+  const b = cellBody(p, f, 10, 7, 5.6, ['#6aa087', '#93c7ad', '#bfe5d0', '#e6fff2'], 0.05, 6);
+  p.blob(b.x + b.n * 0.6, b.y + 0.3, 4.2, ['#24314f', '#34477a', '#4b62a3']);
+  const a0 = b.ph * 0.25;
+  for (let i = 0; i < 5; i++) {
+    const a = a0 + (i / 5) * Math.PI * 2;
+    p.set(b.x + Math.cos(a) * 6.4, b.y + Math.sin(a) * 6.2, '#e6fff2');
+  }
   p.outline(PAL.outline);
 }
 
-function drawBcell(p, f = 0) {
-  p.blob(7, 7, 5.6, ['#a08a5a', '#c9b47e', '#e5d6a4', '#fff6d0'], wob(f * 1.7, 0.05, 5));
-  p.blob(7, 7.3, 4, ['#3a2450', '#53357a', '#6e4ba0']);
-  // anticuerpo en "Y"
-  p.line(12, 2, 12, 4, '#ffe46b');
-  p.set(11, 1, '#ffe46b');
-  p.set(13, 1, '#ffe46b');
+function drawBcell(p, f) {
+  const b = cellBody(p, f, 10, 7, 5.6, ['#a08a5a', '#c9b47e', '#e5d6a4', '#fff6d0'], 0.05, 5);
+  p.blob(b.x + b.n * 0.6, b.y + 0.3, 4, ['#3a2450', '#53357a', '#6e4ba0']);
+  // anticuerpo de membrana (BCR) en "Y"
+  const x = Math.round(b.x + 5);
+  const y = (f % 2) ? 2 : 1;
+  p.line(x, y + 1, x, y + 3, '#ffe46b');
+  p.set(x - 1, y, '#ffe46b');
+  p.set(x + 1, y, '#ffe46b');
   p.outline(PAL.outline);
 }
 
@@ -394,11 +442,29 @@ function drawDoor(p, f) {
 }
 
 function drawPortal(p, f) {
-  for (let r = 11; r > 0; r -= 1) {
-    const cols = ['#1e3b5a', '#2e6a8a', '#4aa3b8', '#8ee0e0'];
-    p.disc(12, 12, r, cols[(r + f) % 4]);
+  // remolino: brazos en espiral que giran (6 cuadros), más claro hacia el centro
+  const cols = ['#162a44', '#1e3b5a', '#2e6a8a', '#4aa3b8', '#8ee0e0', '#e6ffff'];
+  for (let y = 0; y < 24; y++) {
+    for (let x = 0; x < 24; x++) {
+      const dx = x + 0.5 - 12;
+      const dy = y + 0.5 - 12;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d > 11) continue;
+      const a = Math.atan2(dy, dx);
+      const swirl = Math.sin(a * 3 + d * 0.55 - (f * Math.PI * 2) / 6);
+      let i = Math.floor((1 - d / 11) * 3.2 + (swirl > 0.35 ? 1.2 : swirl < -0.5 ? -0.6 : 0) + ((x + y) & 1 ? 0.15 : -0.15));
+      i = Math.max(0, Math.min(cols.length - 1, i + 1));
+      p.set(x, y, cols[i]);
+    }
   }
+  p.disc(12, 12, 1.6, '#ffffff');
   p.outline(PAL.outline);
+}
+
+// Halo de luz suave (se dibuja con mezcla aditiva y se tiñe al usarlo).
+function drawGlow(p) {
+  const steps = [[15, '#ffffff14'], [12, '#ffffff24'], [9, '#ffffff38'], [6, '#ffffff4e']];
+  for (const [r, c] of steps) p.disc(16, 16, r, c);
 }
 
 function drawPixel(p) {
@@ -614,11 +680,11 @@ export function generateTextures(scene) {
   makeTexture(scene, 'decor', 16, 16, 12, drawDecor);
   makeTexture(scene, 'shadow', 12, 5, 1, (p) => p.ellipse(6, 2.5, 6, 2.5, '#000000'));
   drawVignette(scene);
-  makeTexture(scene, 'neutrophil', 16, 16, 2, drawNeutrophil);
-  makeTexture(scene, 'macrophage', 20, 20, 2, drawMacrophage);
-  makeTexture(scene, 'nkcell', 16, 16, 2, drawNK);
-  makeTexture(scene, 'tcell', 14, 14, 2, drawTcell);
-  makeTexture(scene, 'bcell', 14, 14, 2, drawBcell);
+  makeTexture(scene, 'neutrophil', 22, 16, CELL_FRAMES, drawNeutrophil);
+  makeTexture(scene, 'macrophage', 26, 20, CELL_FRAMES, drawMacrophage);
+  makeTexture(scene, 'nkcell', 22, 16, CELL_FRAMES, drawNK);
+  makeTexture(scene, 'tcell', 20, 14, CELL_FRAMES, drawTcell);
+  makeTexture(scene, 'bcell', 20, 14, CELL_FRAMES, drawBcell);
   // anticuerpo IgG en forma de "Y"
   makeTexture(scene, 'antibody', 7, 8, 1, (p) => {
     const c = '#ffe46b';
@@ -715,7 +781,8 @@ export function generateTextures(scene) {
   makeTexture(scene, 'heal', 9, 9, 2, drawHeal);
   makeTexture(scene, 'spawn', 14, 14, 4, drawSpawn);
   makeTexture(scene, 'door', 16, 16, 2, drawDoor);
-  makeTexture(scene, 'portal', 24, 24, 4, drawPortal);
+  makeTexture(scene, 'portal', 24, 24, 6, drawPortal);
+  makeTexture(scene, 'glow', 32, 32, 1, drawGlow);
   // pedestal con una vesícula de citocinas flotando (se recoge para elegir mejora)
   makeTexture(scene, 'vesicle', 20, 26, 2, (p, f) => {
     p.rect(4, 20, 12, 5, PAL.wallFace);
@@ -746,11 +813,11 @@ export function createAnimations(scene) {
       repeat,
     });
   };
-  anim('neutrophil_idle', 'neutrophil', [0, 1], 3);
-  anim('macrophage_idle', 'macrophage', [0, 1], 2);
-  anim('nkcell_idle', 'nkcell', [0, 1], 3);
-  anim('tcell_idle', 'tcell', [0, 1], 3);
-  anim('bcell_idle', 'bcell', [0, 1], 3);
+  // células jugables: reposo (0-3) y migración (4-7)
+  for (const [tex, rate] of [['neutrophil', 5], ['macrophage', 4], ['nkcell', 5], ['tcell', 6], ['bcell', 5]]) {
+    anim(`${tex}_idle`, tex, [0, 1, 2, 3], rate);
+    anim(`${tex}_move`, tex, [4, 5, 6, 7], rate * 2.2);
+  }
   anim('saureus_idle', 'saureus', [0, 1], 3);
   anim('paeruginosa_swim', 'paeruginosa', [0, 1], 8);
   anim('calbicans_idle', 'calbicans', [0, 1], 2);
@@ -777,6 +844,6 @@ export function createAnimations(scene) {
   anim('h_mast_idle', 'h_mast', [0, 1], 3);
   anim('heal_idle', 'heal', [0, 1], 3);
   anim('spawn_blink', 'spawn', [0, 1, 2, 3], 10);
-  anim('portal_spin', 'portal', [0, 1, 2, 3], 8);
+  anim('portal_spin', 'portal', [0, 1, 2, 3, 4, 5], 10);
   anim('vesicle_float', 'vesicle', [0, 1], 2);
 }
