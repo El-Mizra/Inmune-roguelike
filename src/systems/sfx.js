@@ -31,11 +31,21 @@ function ac() {
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume();
     return ctx;
   } catch {
     return null;
   }
+}
+
+// El navegador solo deja arrancar el audio dentro de un gesto que cuente como
+// "activación" (soltar el dedo, clic o tecla); el toque inicial (pointerdown de un
+// dedo) no cuenta en Chrome ni en Safari, así que se reanuda también aquí.
+if (typeof document !== 'undefined') {
+  const wake = () => {
+    if (!document.hidden && (!ctx || ctx.state !== 'running')) ac();
+  };
+  for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) document.addEventListener(ev, wake, { capture: true, passive: true });
 }
 
 // En celular: al salir de la app, el audio se suspende (ahorra batería).

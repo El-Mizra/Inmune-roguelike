@@ -16,12 +16,6 @@ export class PauseScene extends Phaser.Scene {
     restartOnResize(this);
     this.add.rectangle(0, 0, W, H, 0x000000, 0.6).setOrigin(0).setInteractive();
     const pw = Math.min(W - 30, 480);
-    const ph = 400;
-    const px = W / 2 - pw / 2;
-    const py = H / 2 - ph / 2;
-    panel(this, px, py, pw, ph);
-    title(this, W / 2, py + 28, t('paused'), 16, COLORS.gold);
-
     const gs = this.scene.get('Game');
     // Cuadrícula de iconos (mejoras y acompañantes), como un inventario: al
     // tocar uno se lee su nombre y su efecto debajo.
@@ -37,15 +31,44 @@ export class PauseScene extends Phaser.Scene {
     const cols = Math.max(1, Math.floor((pw - 40 + gap) / (slot + gap)));
     const maxItems = cols * 2;
     const shown = items.length > maxItems ? items.slice(0, maxItems - 1) : items;
-    const gx = px + 20;
-    const gy = py + 52;
-    const g = this.add.graphics();
-    const info = body(this, px + 20, gy + 2 * (slot + gap) + 2, '', 20, COLORS.textDim, { wordWrap: { width: pw - 40 } });
+    const tiles = shown.length + (shown.length < items.length ? 1 : 0);
+    const rows = Math.ceil(tiles / cols);
+
+    // El texto de la descripción cambia al tocar un icono: se mide el más largo
+    // para reservarle sitio y que nunca quede debajo de los botones.
+    const info = body(this, 0, 0, '', 20, COLORS.textDim, { wordWrap: { width: pw - 40 } });
+    const texts = [items.length ? t('pauseTapIcon') : `${t('upgradesTaken')}: —`, ...items.map((it) => `${it.name}: ${it.info}`)];
+    let infoH = 0;
+    for (const s of texts) {
+      info.setText(s);
+      infoH = Math.max(infoH, info.height);
+    }
+    info.setText(texts[0]);
+
+    // Medidas verticales desde el borde superior del panel
+    const gridTop = 52;
+    const infoTop = gridTop + rows * (slot + gap) + (rows ? 2 : 0);
+    const btnTop = infoTop + infoH + 14;
+    // botones: alto y centro relativo de cada uno; en pantallas bajas se juntan
+    let btns = [[44, 22], [40, 74], [40, 122], [40, 182]];
+    let ph = btnTop + 202 + 16;
+    if (ph > H - 12) {
+      btns = [[40, 20], [36, 64], [36, 106], [36, 154]];
+      ph = btnTop + 172 + 12;
+    }
+    const px = W / 2 - pw / 2;
+    const py = Math.max(6, Math.round(H / 2 - ph / 2));
+    panel(this, px, py, pw, ph);
+    title(this, W / 2, py + 28, t('paused'), 16, COLORS.gold);
+    info.setPosition(px + 20, py + infoTop).setDepth(1);
     const showInfo = (it) => {
       info.setText(`${it.name}: ${it.info}`);
       info.setColor(COLORS.text);
     };
-    info.setText(items.length ? t('pauseTapIcon') : `${t('upgradesTaken')}: —`);
+
+    const gx = px + 20;
+    const gy = py + gridTop;
+    const g = this.add.graphics();
     shown.forEach((it, i) => {
       const x = gx + (i % cols) * (slot + gap);
       const y = gy + Math.floor(i / cols) * (slot + gap);
@@ -64,17 +87,17 @@ export class PauseScene extends Phaser.Scene {
     }
 
     const bx = W / 2;
-    const by = py + 196;
-    button(this, bx, by, 280, 44, t('resume'), () => this.resume(), { size: 12 });
-    button(this, bx, by + 52, 280, 40, t('codex'), () => {
+    const by = py + btnTop;
+    button(this, bx, by + btns[0][1], 280, btns[0][0], t('resume'), () => this.resume(), { size: 12 });
+    button(this, bx, by + btns[1][1], 280, btns[1][0], t('codex'), () => {
       this.scene.sleep();
       this.scene.launch('Codex', { from: 'Pause' });
     }, { size: 10 });
-    button(this, bx, by + 100, 280, 40, t('settings'), () => {
+    button(this, bx, by + btns[2][1], 280, btns[2][0], t('settings'), () => {
       this.scene.sleep();
       this.scene.launch('Settings', { from: 'Pause' });
     }, { size: 10 });
-    button(this, bx, by + 160, 280, 40, t('quit'), () => {
+    button(this, bx, by + btns[3][1], 280, btns[3][0], t('quit'), () => {
       this.scene.stop();
       this.scene.resume('Game');
       gs.ending = true;
