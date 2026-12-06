@@ -8,6 +8,10 @@ import { FONT_TITLE, FONT_BODY, COLORS, drawPanel } from '../systems/ui.js';
 import { Sfx } from '../systems/sfx.js';
 
 // HUD + controles táctiles. Corre en paralelo a la escena de juego.
+// ficha de "nuevo patógeno": ancho y lado del recuadro del icono
+const DISC_W = 380;
+const DISC_ICON = 56;
+
 export class UIScene extends Phaser.Scene {
   constructor() {
     super('UI');
@@ -42,8 +46,8 @@ export class UIScene extends Phaser.Scene {
     this.floorText = this.add.text(0, 0, '', { ...num, color: COLORS.textDim, stroke: '#12060c', strokeThickness: 4 }).setOrigin(1, 0);
     this.skillText = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '24px', color: COLORS.text });
     this.bossName = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '22px', color: '#ffd0d0' }).setOrigin(0.5, 1);
-    this.bannerTitle = this.add.text(0, 0, '', { fontFamily: FONT_TITLE, fontSize: '16px', color: COLORS.gold, align: 'center', stroke: '#12060c', strokeThickness: 6 }).setOrigin(0.5).setAlpha(0);
-    this.bannerSub = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '26px', color: COLORS.text, align: 'center', stroke: '#12060c', strokeThickness: 5 }).setOrigin(0.5).setAlpha(0);
+    this.bannerTitle = this.add.text(0, 0, '', { fontFamily: FONT_TITLE, fontSize: '16px', color: COLORS.gold, align: 'center', stroke: '#12060c', strokeThickness: 6 }).setOrigin(0.5).setAlpha(0).setDepth(5);
+    this.bannerSub = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '26px', color: COLORS.text, align: 'center', stroke: '#12060c', strokeThickness: 5 }).setOrigin(0.5).setAlpha(0).setDepth(5);
     this.toast = this.add.text(0, 0, '', { fontFamily: FONT_TITLE, fontSize: '12px', color: COLORS.green, stroke: '#12060c', strokeThickness: 4 }).setOrigin(0.5).setAlpha(0);
     this.hint = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '22px', color: COLORS.textDim, align: 'center', stroke: '#12060c', strokeThickness: 4 }).setOrigin(0.5, 1).setAlpha(0);
 
@@ -51,8 +55,9 @@ export class UIScene extends Phaser.Scene {
     this.disc = this.add.container(0, 0).setAlpha(0);
     this.discG = this.add.graphics();
     this.discTitle = this.add.text(12, 8, '', { fontFamily: FONT_TITLE, fontSize: '10px', color: COLORS.gold });
-    this.discName = this.add.text(12, 24, '', { fontFamily: FONT_BODY, fontSize: '24px', color: COLORS.text, fontStyle: 'italic' });
-    this.discBody = this.add.text(12, 50, '', { fontFamily: FONT_BODY, fontSize: '21px', color: COLORS.textDim, wordWrap: { width: 310 } });
+    // el texto deja libre la columna derecha, donde va el icono (DISC_ICON px)
+    this.discName = this.add.text(12, 24, '', { fontFamily: FONT_BODY, fontSize: '24px', color: COLORS.text, fontStyle: 'italic', wordWrap: { width: DISC_W - 24 - DISC_ICON - 8 } });
+    this.discBody = this.add.text(12, 50, '', { fontFamily: FONT_BODY, fontSize: '21px', color: COLORS.textDim, wordWrap: { width: DISC_W - 24 - DISC_ICON - 8 } });
     this.discIcon = this.add.image(300, 30, 'saureus').setScale(3);
     this.disc.add([this.discG, this.discTitle, this.discName, this.discBody, this.discIcon]);
 
@@ -561,13 +566,15 @@ export class UIScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------
   // Mensajes
-  showBanner(title, sub = '') {
+  showBanner(title, sub = '', hold = 2200) {
     this.bannerTitle.setText(title);
     this.bannerSub.setText(sub);
     this.tweens.killTweensOf([this.bannerTitle, this.bannerSub]);
     this.bannerTitle.setAlpha(0);
     this.bannerSub.setAlpha(0);
-    this.tweens.add({ targets: [this.bannerTitle, this.bannerSub], alpha: 1, duration: 300, hold: 1800, yoyo: true });
+    this.tweens.add({ targets: [this.bannerTitle, this.bannerSub], alpha: 1, duration: 300, hold, yoyo: true });
+    // la ficha de "nuevo en la enciclopedia" espera a que se vaya el letrero
+    this.bannerUntil = this.time.now + hold + 600;
   }
 
   // Panel del tutorial: en la franja libre entre el joystick y los botones
@@ -662,6 +669,13 @@ export class UIScene extends Phaser.Scene {
   }
 
   nextDiscover() {
+    // si hay un letrero (piso nuevo, jefe) en pantalla, la ficha sale después
+    const wait = (this.bannerUntil || 0) - this.time.now;
+    if (wait > 0 && this.discoverQueue.length) {
+      this.discBusy = true;
+      this.time.delayedCall(wait + 150, () => this.nextDiscover());
+      return;
+    }
     const id = this.discoverQueue.shift();
     if (!id) {
       this.discBusy = false;
@@ -672,11 +686,20 @@ export class UIScene extends Phaser.Scene {
     this.discTitle.setText(t('newPathogen').toUpperCase());
     this.discName.setText(N(def));
     this.discBody.setText(L(def.summary));
+    this.discBody.y = this.discName.y + this.discName.height + 2;
+    // icono dentro de su recuadro: los jefes (hasta 56 px) ya no tapan el texto
     this.discIcon.setTexture(def.texture, 0);
-    const h = 60 + this.discBody.height;
+    const m = Math.max(this.discIcon.width, this.discIcon.height);
+    this.discIcon.setScale(m <= DISC_ICON ? Math.min(3, Math.max(1, Math.floor(DISC_ICON / m))) : DISC_ICON / m);
+    const h = Math.max(this.discBody.y + this.discBody.height + 10, DISC_ICON + 24);
     this.discG.clear();
-    drawPanel(this.discG, 0, 0, 380, h, { alpha: 0.9, border: COLORS.accent });
-    this.discIcon.setPosition(346, Math.min(36, h / 2));
+    drawPanel(this.discG, 0, 0, DISC_W, h, { alpha: 0.9, border: COLORS.accent });
+    this.discIcon.setPosition(DISC_W - 12 - DISC_ICON / 2, Math.min(h / 2, 12 + DISC_ICON / 2));
+    // tiempo en pantalla según lo que hay que leer (unos 4-7 s); si hay más fichas
+    // esperando, cada una dura un poco menos
+    const chars = this.discName.text.length + this.discBody.text.length;
+    let hold = Phaser.Math.Clamp(3400 + chars * 35, 4200, 7500);
+    if (this.discoverQueue.length) hold *= 0.8;
     this.disc.setAlpha(0);
     this.disc.x = -40;
     this.tweens.add({
@@ -684,7 +707,7 @@ export class UIScene extends Phaser.Scene {
       alpha: 1,
       x: 14,
       duration: 300,
-      hold: 3600,
+      hold,
       yoyo: true,
       onComplete: () => this.nextDiscover(),
     });

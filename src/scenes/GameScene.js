@@ -1064,7 +1064,7 @@ export class GameScene extends Phaser.Scene {
     Sfx.boss();
     Music.play(`boss_${this.zoneDef.id}`);
     const id = bossFor(this.floorIndex, this.run.seed);
-    this.events.emit('banner', t('bossIncoming'), N(ENEMIES[id]));
+    this.events.emit('banner', t('bossIncoming'), N(ENEMIES[id]), 2800);
     this.cameras.main.shake(400, 0.004);
     const x = (room.cx + 0.5) * TILE;
     const y = (room.cy - 2 + 0.5) * TILE;

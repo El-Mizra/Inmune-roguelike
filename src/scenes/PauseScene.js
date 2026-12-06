@@ -61,14 +61,18 @@ export class PauseScene extends Phaser.Scene {
     panel(this, px, py, pw, ph);
     title(this, W / 2, py + 28, t('paused'), 16, COLORS.gold);
     info.setPosition(px + 20, py + infoTop).setDepth(1);
-    const showInfo = (it) => {
-      info.setText(`${it.name}: ${it.info}`);
-      info.setColor(COLORS.text);
-    };
-
     const gx = px + 20;
     const gy = py + gridTop;
     const g = this.add.graphics();
+    // marco dorado sobre el icono elegido
+    const sel = this.add.graphics().setDepth(1);
+    const showInfo = (it, x, y) => {
+      info.setText(`${it.name}: ${it.info}`);
+      info.setColor(COLORS.text);
+      sel.clear();
+      sel.lineStyle(2, COLORS.accent, 1).strokeRect(x - 2, y - 2, slot + 4, slot + 4);
+      sel.fillStyle(COLORS.accent, 0.18).fillRect(x + 1, y + 1, slot - 2, slot - 2);
+    };
     shown.forEach((it, i) => {
       const x = gx + (i % cols) * (slot + gap);
       const y = gy + Math.floor(i / cols) * (slot + gap);
@@ -76,7 +80,7 @@ export class PauseScene extends Phaser.Scene {
       const img = this.add.image(x + slot / 2, y + slot / 2, it.tex, 0);
       img.setScale(Math.max(1, Math.floor(32 / Math.max(img.width, img.height))));
       if (it.n > 1) body(this, x + slot - 3, y + slot - 1, `x${it.n}`, 18, COLORS.gold).setOrigin(1, 1);
-      this.add.zone(x, y, slot, slot).setOrigin(0).setInteractive({ useHandCursor: true }).on('pointerdown', () => showInfo(it));
+      this.add.zone(x, y, slot, slot).setOrigin(0).setInteractive({ useHandCursor: true }).on('pointerdown', () => showInfo(it, x, y));
     });
     if (shown.length < items.length) {
       const i = shown.length;
