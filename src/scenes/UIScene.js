@@ -3,14 +3,16 @@ import { Controls } from '../systems/controls.js';
 import { Save } from '../systems/storage.js';
 import { t, L, N } from '../systems/i18n.js';
 import { ENEMIES } from '../data/enemies.js';
-import { floorLabel } from '../data/zones.js';
+import { floorLabel, BOSS_IDS } from '../data/zones.js';
 import { FONT_TITLE, FONT_BODY, COLORS, drawPanel } from '../systems/ui.js';
 import { Sfx } from '../systems/sfx.js';
 
 // HUD + controles táctiles. Corre en paralelo a la escena de juego.
-// ficha de "nuevo patógeno": ancho y lado del recuadro del icono
-const DISC_W = 380;
+// ficha de "nuevo patógeno": ancho del texto y lado del recuadro del icono
+// (los jefes llevan un recuadro más grande para lucirse)
+const DISC_TEXT = 292;
 const DISC_ICON = 56;
+const DISC_ICON_BOSS = 120;
 
 export class UIScene extends Phaser.Scene {
   constructor() {
@@ -55,9 +57,9 @@ export class UIScene extends Phaser.Scene {
     this.disc = this.add.container(0, 0).setAlpha(0);
     this.discG = this.add.graphics();
     this.discTitle = this.add.text(12, 8, '', { fontFamily: FONT_TITLE, fontSize: '10px', color: COLORS.gold });
-    // el texto deja libre la columna derecha, donde va el icono (DISC_ICON px)
-    this.discName = this.add.text(12, 24, '', { fontFamily: FONT_BODY, fontSize: '24px', color: COLORS.text, fontStyle: 'italic', wordWrap: { width: DISC_W - 24 - DISC_ICON - 8 } });
-    this.discBody = this.add.text(12, 50, '', { fontFamily: FONT_BODY, fontSize: '21px', color: COLORS.textDim, wordWrap: { width: DISC_W - 24 - DISC_ICON - 8 } });
+    // el texto ocupa la columna izquierda; el icono va en su recuadro a la derecha
+    this.discName = this.add.text(12, 24, '', { fontFamily: FONT_BODY, fontSize: '24px', color: COLORS.text, fontStyle: 'italic', wordWrap: { width: DISC_TEXT } });
+    this.discBody = this.add.text(12, 50, '', { fontFamily: FONT_BODY, fontSize: '21px', color: COLORS.textDim, wordWrap: { width: DISC_TEXT } });
     this.discIcon = this.add.image(300, 30, 'saureus').setScale(3);
     this.disc.add([this.discG, this.discTitle, this.discName, this.discBody, this.discIcon]);
 
@@ -683,18 +685,24 @@ export class UIScene extends Phaser.Scene {
     }
     this.discBusy = true;
     const def = ENEMIES[id];
-    this.discTitle.setText(t('newPathogen').toUpperCase());
+    const boss = BOSS_IDS.includes(id);
+    this.discTitle.setText((boss ? t('newBoss') : t('newPathogen')).toUpperCase());
+    this.discTitle.setColor(boss ? COLORS.red : COLORS.gold);
     this.discName.setText(N(def));
     this.discBody.setText(L(def.summary));
     this.discBody.y = this.discName.y + this.discName.height + 2;
-    // icono dentro de su recuadro: los jefes (hasta 56 px) ya no tapan el texto
+    // icono grande dentro de su recuadro, sin tapar el texto: x3 los patógenos
+    // pequeños y x2 los jefes
+    const box = boss ? DISC_ICON_BOSS : DISC_ICON;
     this.discIcon.setTexture(def.texture, 0);
     const m = Math.max(this.discIcon.width, this.discIcon.height);
-    this.discIcon.setScale(m <= DISC_ICON ? Math.min(3, Math.max(1, Math.floor(DISC_ICON / m))) : DISC_ICON / m);
-    const h = Math.max(this.discBody.y + this.discBody.height + 10, DISC_ICON + 24);
+    this.discIcon.setScale(m <= box ? Math.min(boss ? 2 : 3, Math.max(1, Math.floor(box / m))) : box / m);
+    const w = 12 + DISC_TEXT + 8 + box + 12;
+    // el icono va debajo de la línea del título (que llega a y = 20)
+    const h = Math.max(this.discBody.y + this.discBody.height + 10, box + 30);
     this.discG.clear();
-    drawPanel(this.discG, 0, 0, DISC_W, h, { alpha: 0.9, border: COLORS.accent });
-    this.discIcon.setPosition(DISC_W - 12 - DISC_ICON / 2, Math.min(h / 2, 12 + DISC_ICON / 2));
+    drawPanel(this.discG, 0, 0, w, h, { alpha: 0.9, border: boss ? 0xff6b6b : COLORS.accent });
+    this.discIcon.setPosition(w - 12 - box / 2, boss ? (22 + h - 8) / 2 : Math.min(h / 2, 12 + box / 2));
     // tiempo en pantalla según lo que hay que leer (unos 4-7 s); si hay más fichas
     // esperando, cada una dura un poco menos
     const chars = this.discName.text.length + this.discBody.text.length;
