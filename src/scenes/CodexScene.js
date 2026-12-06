@@ -27,12 +27,13 @@ export class CodexScene extends Phaser.Scene {
     this.from = data?.from || 'Menu';
     this.tab = data?.tab || 'pathogens';
     this.entry = data?.entry || null;
+    this.page = data?.page ?? null;
   }
 
   create() {
     const W = this.scale.width;
     const H = this.scale.height;
-    restartOnResize(this, { from: this.from, tab: this.tab, entry: this.entry });
+    restartOnResize(this, { from: this.from, tab: this.tab, entry: this.entry, page: this.page });
     if (this.from === 'Menu') this.cameras.main.setBackgroundColor(COLORS.bg);
     else this.add.rectangle(0, 0, W, H, 0x000000, 0.75).setOrigin(0).setInteractive();
     Save.discover('cell_neutrophil');
@@ -62,8 +63,29 @@ export class CodexScene extends Phaser.Scene {
     const lw = Math.min(270, W * 0.32);
     const lh = H - ly - 64;
     panel(this, lx, ly, lw, lh, { alpha: 0.9 });
-    const rowH = Math.min(32, Math.floor((lh - 12) / entries.length));
-    entries.forEach((e, i) => {
+    // si no caben todas con filas legibles, la lista se divide en páginas
+    const maxRows = Math.max(4, Math.floor((lh - 12) / 26));
+    const paged = entries.length > maxRows;
+    const per = paged ? maxRows - 1 : entries.length;
+    const pages = Math.ceil(entries.length / per);
+    const selIdx = Math.max(0, entries.findIndex((e) => e.id === this.entry));
+    const page = Phaser.Math.Clamp(this.page ?? Math.floor(selIdx / per), 0, pages - 1);
+    const rowH = Math.min(32, Math.floor((lh - 12) / (paged ? maxRows : entries.length)));
+    const go = (data) => this.scene.restart({ from: this.from, tab: this.tab, entry: this.entry, page, ...data });
+    if (paged) {
+      const y = ly + 6 + per * rowH;
+      body(this, lx + lw / 2, y + rowH / 2 - 11, `${page + 1} / ${pages}`, 22, COLORS.textDim).setOrigin(0.5, 0);
+      const arrow = (x, txt, to) => {
+        const on = to >= 0 && to < pages;
+        body(this, x, y + rowH / 2 - 12, txt, 24, on ? COLORS.gold : COLORS.textDim).setOrigin(0.5, 0).setAlpha(on ? 1 : 0.35);
+        if (!on) return;
+        const z = this.add.zone(x - 30, y, 60, rowH).setOrigin(0).setInteractive({ useHandCursor: true });
+        z.on('pointerup', () => go({ page: to }));
+      };
+      arrow(lx + 34, '◀', page - 1);
+      arrow(lx + lw - 34, '▶', page + 1);
+    }
+    entries.slice(page * per, page * per + per).forEach((e, i) => {
       const y = ly + 6 + i * rowH;
       const sel = e.id === this.entry;
       if (sel) {
@@ -81,7 +103,7 @@ export class CodexScene extends Phaser.Scene {
         fixedWidth: lw - 50,
       });
       const z = this.add.zone(lx + 4, y, lw - 8, rowH - 2).setOrigin(0).setInteractive({ useHandCursor: true });
-      z.on('pointerup', () => this.scene.restart({ from: this.from, tab: this.tab, entry: e.id }));
+      z.on('pointerup', () => go({ entry: e.id }));
     });
 
     // ficha
@@ -101,7 +123,9 @@ export class CodexScene extends Phaser.Scene {
       add(body(this, dx + 20, y + 40, t('undiscoveredHint'), 22, COLORS.textDim, wrap));
     } else {
       if (e.icon) {
-        add(this.add.image(dx + dw - 50, y + 34, e.icon, 0).setScale(e.big ? 2 : 4));
+        const img = add(this.add.image(dx + dw - 56, y + 36, e.icon, 0));
+        // los jefes grandes se ajustan para no salirse de la ficha
+        img.setScale(e.big ? Math.min(2, 88 / Math.max(img.width, img.height)) : 4);
       }
       add(body(this, dx + 20, y, e.label, 30, COLORS.gold, { wordWrap: { width: dw - 120 }, fontStyle: e.italic ? 'italic' : 'normal' }));
       y += 34;

@@ -6,6 +6,8 @@ import { Sfx } from '../systems/sfx.js';
 
 // Construye las estadísticas del jugador a partir de la célula base y las
 // mejoras recogidas durante la partida.
+export const MOVE_PACE = 1.18;
+
 export function buildStats(cellId, upgradeIds) {
   const cell = CELLS[cellId];
   const s = {
@@ -23,6 +25,10 @@ export function buildStats(cellId, upgradeIds) {
     skillDuration: cell.skill.duration,
   };
   for (const [tag, v] of Object.entries(cell.bonus || {})) s.bonus[tag] += v;
+  // ritmo de movimiento general (v0.7): las células se sentían lentas frente a
+  // otros roguelikes de acción; todas se mueven un 18% más rápido sin cambiar
+  // sus diferencias (el macrófago sigue siendo el más lento y la NK la más ágil)
+  s.speed *= MOVE_PACE;
   // mejoras permanentes compradas en la médula ósea
   s.maxHp += Save.metaLevel('hp');
   s.maxAtp += 15 * Save.metaLevel('atp');
@@ -79,6 +85,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     for (const tag of def.tags) if (this.stats.bonus[tag]) m += this.stats.bonus[tag];
     m += memoryBonus(speciesId);
     if (this.scene.cheats?.dmg) m *= 10;
+    // TGF-β del glioblastoma: frena a la célula inmune un rato
+    if (this.scene.gt < (this.suppressUntil || 0)) m *= 0.6;
     // inmunidad adaptativa: el linfocito T mejora contra lo que ya ha eliminado en esta partida
     if (this.cell.adaptive) m += Math.min(0.4, (this.run.kills[speciesId] || 0) * 0.02);
     return m;
@@ -94,12 +102,23 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.addAtp((this.stats.atpRegen * dt) / 1000);
     if (this.scene.cheats?.atp) this.atp = this.stats.maxAtp;
     this.setAlpha(gt < this.invulnUntil ? (Math.floor(gt / 80) % 2 ? 0.4 : 1) : 1);
-    const buffed = this.buffed(gt);
-    if (buffed !== this.wasBuffed) {
-      this.wasBuffed = buffed;
-      if (buffed) this.setTint(0xffb27a);
+    const tint = this.wantedTint(gt);
+    if (tint !== this.lastTint) {
+      this.lastTint = tint;
+      if (tint) this.setTint(tint);
       else this.clearTint();
     }
+  }
+
+  // Tinte según el estado: potenciada (naranja), frenada por TGF-β (lila) o normal.
+  wantedTint(gt) {
+    if (this.buffed(gt)) return 0xffb27a;
+    if (gt < (this.suppressUntil || 0)) return 0xb8a0e0;
+    return 0;
+  }
+
+  suppress(gt, ms) {
+    this.suppressUntil = Math.max(this.suppressUntil || 0, gt + ms);
   }
 
   buffed(gt) {
@@ -214,7 +233,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.setTintFill(0xffffff);
     this.scene.time.delayedCall(70, () => {
       if (!this.active) return;
-      if (this.buffed(this.scene.gt)) this.setTint(0xffb27a);
+      const tint = this.wantedTint(this.scene.gt);
+      if (tint) this.setTint(tint);
       else this.clearTint();
     });
     if (this.hp <= 0) {

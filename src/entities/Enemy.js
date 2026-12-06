@@ -18,6 +18,14 @@ const ANIMS = {
   giardia: 'giardia_swim',
   giardiaboss: 'giardiaboss_idle',
   cdiff: 'cdiff_idle',
+  meningo: 'meningo_idle',
+  crypto: 'crypto_idle',
+  toxo: 'toxo_glide',
+  naegleria: 'naegleria_amoeba',
+  rabiesv: 'rabiesv_idle',
+  gliocell: 'gliocell_idle',
+  rabies: 'rabies_idle',
+  glioblastoma: 'glioblastoma_idle',
 };
 
 // Enemigo genérico. El comportamiento específico de cada especie está en
@@ -122,8 +130,11 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   takeDamage(amount, source = 'shot') {
     if (!this.active || this.dying) return;
     let dmg = amount * this.dmgTakenMult;
+    const opsonized = this.gt < (this.opsonizedUntil || 0);
+    // cápsula de azúcares: protege hasta que anticuerpos o complemento la recubren
+    if (this.def.capsule && !opsonized && !this.scene.player.stats.capsuleBreak) dmg *= this.def.capsule;
     // opsonizado por anticuerpos: más fácil de destruir
-    if (this.gt < (this.opsonizedUntil || 0)) dmg *= 1.3;
+    if (opsonized) dmg *= 1.3;
     if (this.isHypha) dmg *= source === 'net' ? 3 : 0.5;
     this.hp -= dmg;
     this.scene.showDamage(this.x, this.y - this.height / 2, dmg);
@@ -136,7 +147,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   restoreTint() {
-    if (this.attached) this.setTint(0x9fb8ff);
+    if (this.warnTint) this.setTint(this.warnTint);
+    else if (this.attached) this.setTint(0x9fb8ff);
     else if (this.gt < (this.opsonizedUntil || 0)) this.setTint(0xfff0a0);
     else this.clearTint();
   }
@@ -406,6 +418,151 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       this.restoreTint();
       this.nextSwitch = this.gt + 2200;
     }
+  }
+
+  // ---------- Neisseria meningitidis: cápsula y vesículas con endotoxina ----------
+  init_meningo() {
+    this.nextBleb = this.gt + 1200 + Math.random() * 1500;
+  }
+  ai_meningo() {
+    const a = this.angleToPlayer() + Math.sin(this.gt * 0.004 + this.phase) * 0.8;
+    const s = this.speedNow();
+    this.setVelocity(Math.cos(a) * s, Math.sin(a) * s);
+    const b = this.def.blebs;
+    if (this.gt >= this.nextBleb) {
+      this.nextBleb = this.gt + b.every * (0.85 + Math.random() * 0.3);
+      const off = Math.random() * Math.PI;
+      for (let i = 0; i < b.n; i++) this.shoot(off + (i / b.n) * Math.PI * 2, 'bleb', b.speed);
+      Sfx.enemyShot();
+    }
+  }
+
+  // ---------- Cryptococcus neoformans: nubes de cápsula y célula titán ----------
+  init_crypto() {
+    this.nextCloud = this.gt + 1500 + Math.random() * 1500;
+    this.titan = false;
+  }
+  ai_crypto() {
+    const c = this.def.cloud;
+    const a = this.angleToPlayer() + Math.sin(this.gt * 0.0018 + this.phase) * 1.1;
+    const s = this.speedNow() * (this.titan ? 0.7 : 1);
+    this.setVelocity(Math.cos(a) * s, Math.sin(a) * s);
+    if (this.gt >= this.nextCloud) {
+      this.nextCloud = this.gt + c.every * (this.titan ? 0.7 : 1) * (0.85 + Math.random() * 0.3);
+      // el azúcar de la cápsula (GXM) frena a las células inmunes: no hace daño, ralentiza
+      this.scene.spawnHazard(this.x, this.y, c.r * (this.titan ? 1.4 : 1), c.dur, { telegraph: 300, color: 0xe8dcc0, slow: true });
+    }
+    const tt = this.def.titan;
+    if (!this.titan && this.hp < this.maxHp * tt.at) {
+      this.titan = true;
+      this.dmgTakenMult = tt.armor;
+      this.radius = this.def.radius * tt.scale;
+      this.scene.tweens.add({ targets: this, scale: tt.scale, duration: 400, ease: 'Back.easeOut' });
+      this.scene.floatText(this.x, this.y - 18, this.scene.lang === 'es' ? 'Célula titán' : 'Titan cell', '#ecdcb6');
+    }
+  }
+
+  // ---------- Toxoplasma gondii: deslizamiento e invasión de neuronas ----------
+  init_toxo() {
+    this.state = 'rest';
+    this.stateUntil = this.gt + 300 + Math.random() * 500;
+  }
+  ai_toxo() {
+    // busca una neurona sana cercana para esconderse; si no, va a por la célula
+    if (!this.hostTarget || !this.hostTarget.active || this.hostTarget.infected) {
+      const h = this.scene.nearestHostCell(this);
+      this.hostTarget = h && this.distTo(h) < 110 ? h : null;
+    }
+    const tgt = this.hostTarget || this.scene.player;
+    if (this.state === 'rest') {
+      this.setVelocity(this.body.velocity.x * 0.8, this.body.velocity.y * 0.8);
+      this.rotation = Math.atan2(tgt.y - this.y, tgt.x - this.x);
+      if (this.gt >= this.stateUntil) {
+        this.state = 'glide';
+        this.stateUntil = this.gt + 460;
+        const a = this.rotation + (this.hostTarget ? 0 : (Math.random() - 0.5) * 0.35);
+        const s = this.speedNow();
+        this.setVelocity(Math.cos(a) * s, Math.sin(a) * s);
+        this.rotation = a;
+      }
+      return;
+    }
+    if (this.hostTarget && this.distTo(this.hostTarget) < 8) {
+      this.scene.infectHostCell(this.hostTarget, this);
+      return;
+    }
+    if (this.gt >= this.stateUntil) {
+      this.state = 'rest';
+      this.stateUntil = this.gt + 550 + Math.random() * 400;
+    }
+  }
+
+  // ---------- Naegleria fowleri: ameba que muerde o flagelada veloz ----------
+  init_naegleria() {
+    this.form = 'amoeba';
+    this.nextSwitch = this.gt + 3500 + Math.random() * 2000;
+    this.nextBite = this.gt + 1200;
+    this.bite = null;
+  }
+  setNaegleriaForm(form) {
+    this.form = form;
+    this.play(form === 'flag' ? 'naegleria_flag' : 'naegleria_amoeba', true);
+    // la forma flagelada no tiene cubierta gruesa: recibe más daño
+    this.dmgTakenMult = form === 'flag' ? 1.5 : 1;
+  }
+  ai_naegleria() {
+    const p = this.scene.player;
+    if (this.form === 'flag') {
+      const a = this.angleToPlayer() + Math.sin(this.gt * 0.012 + this.phase) * 1.1;
+      const s = 115 * (this.speedNow() / this.def.speed);
+      this.setVelocity(Math.cos(a) * s, Math.sin(a) * s);
+      if (this.gt >= this.nextSwitch) {
+        this.setNaegleriaForm('amoeba');
+        this.nextSwitch = this.gt + 4200 + Math.random() * 2000;
+      }
+      return;
+    }
+    if (this.bite) {
+      if (this.bite.state === 'prep') {
+        this.setVelocity(0, 0);
+        if (this.gt >= this.bite.until) {
+          this.bite = { state: 'lunge', until: this.gt + 260, a: this.bite.a };
+          this.setVelocity(Math.cos(this.bite.a) * 230, Math.sin(this.bite.a) * 230);
+          this.warnTint = 0;
+          this.restoreTint();
+        }
+      } else if (this.gt >= this.bite.until) {
+        this.bite = null;
+        this.nextBite = this.gt + 1700;
+      }
+      return;
+    }
+    const a = this.angleToPlayer() + Math.sin(this.gt * 0.002 + this.phase) * 0.5;
+    const s = this.speedNow();
+    this.setVelocity(Math.cos(a) * s, Math.sin(a) * s);
+    if (this.distTo(p) < 46 && this.gt >= this.nextBite) {
+      // copa de alimentación (amebostoma): aviso rojo y mordisco hacia delante
+      this.bite = { state: 'prep', until: this.gt + 450, a: this.angleToPlayer() };
+      this.warnTint = 0xff7070;
+      this.restoreTint();
+    } else if (this.gt >= this.nextSwitch) {
+      this.setNaegleriaForm('flag');
+      this.nextSwitch = this.gt + 2400;
+    }
+  }
+
+  // ---------- Virión de la rabia (invocado por el jefe): infecta neuronas ----------
+  ai_rabiesv(dt) {
+    this.ai_hsv1(dt);
+    // si acaba de infectar una neurona ya no existe
+    if (this.active && this.body && this.body.velocity.lengthSq() > 1) this.rotation = Math.atan2(this.body.velocity.y, this.body.velocity.x);
+  }
+
+  // ---------- Célula de glioblastoma que se infiltra ----------
+  ai_gliocell() {
+    const a = this.angleToPlayer() + Math.sin(this.gt * 0.003 + this.phase) * 0.7;
+    const s = this.speedNow();
+    this.setVelocity(Math.cos(a) * s, Math.sin(a) * s);
   }
 
   // ---------- Partes de jefes (sin IA propia) ----------

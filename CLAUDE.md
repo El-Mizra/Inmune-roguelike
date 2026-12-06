@@ -51,12 +51,14 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
 ## Estado actual
 
 - **Células jugables:** neutrófilo (proyectiles + NET), macrófago (cuerpo a cuerpo de barrido amplio con empuje; fagocitar devuelve membrana; + activación M1), célula NK (perforina + sinapsis; detecta al melanoma camuflado), linfocito T CD8 (granzimas, aprende durante la partida y tiene expansión clonal con aliados) y linfocito B (anticuerpos que opsonizan (+30% de daño recibido) y neutralizan virus; ráfaga de célula plasmática).
-- **Zonas** (`src/data/zones.js`; 2 pisos por zona, la partida las recorre en orden; `floorLabel()` da "2-1"):
+- **Zonas** (`src/data/zones.js`; 3 pisos por zona, 9 en total; la partida las recorre en orden; `floorLabel()` da "2-1"; `BOSS_IDS` reúne todos los jefes):
   - **Zona 1, la piel:** S. aureus, S. pyogenes, P. aeruginosa, Candida y HSV-1. Jefes: MRSA y melanoma.
   - **Zona 2, el intestino** (tileset `tiles_gut`, anfitriones `entero`): Salmonella (se esconde en células), E. coli O157:H7 (charcos de toxina Shiga con `spawnHazard`), rotavirus (infecta como el herpes) y Giardia (se adhiere y se blinda). Jefes: Giardia gigante (embiste, se adhiere y dispara en anillo, se divide) y C. difficile (toxinas, nubes y espora invulnerable).
+  - **Zona 3, el sistema nervioso** (tileset `tiles_brain`, anfitriones `neuron`; sprites y decoración en `src/gfx/brain.js`): meningococo (`meningo`: cápsula que reduce el daño salvo opsonizado o con C3b, `capsuleBreak`; vesículas con endotoxina), *Cryptococcus* (`crypto`: nubes que frenan, `spawnHazard` con `slow`; célula titán a media vida), *Toxoplasma* (`toxo`: se desliza e invade neuronas, reutiliza `infected`) y *Naegleria* (`naegleria`: ameba que muerde con aviso o forma flagelada veloz y frágil); el piso 3-3 añade herpes. Jefes: rabia (`RabiesBoss`: embestidas, axones que se encienden, saliva y viriones `rabiesv`) y glioblastoma (`GlioblastomaBoss`: raíces de infiltración, anillos en empalizada, TGF-β que baja tu daño con `Player.suppress`, células `gliocell`).
+  - **Escalado:** vida de enemigos `hpMult` y presupuesto de oleada crecen más despacio a partir del piso 6.
   - **Jefes:** solo en el último piso de cada zona (`isBossFloor`), elegido al azar entre `ZONES[z].bosses` con la semilla de la partida (`bossFor`). Los demás pisos acaban en una sala de salida con portal (`spawnPortal`). `FLOOR_BOSSES` ya no se usa.
   - **3 pisos por zona** (`FLOORS_PER_ZONE`), cortos: 3-4 salas de combate con 2 oleadas cada una, más mejora, tienda y salida o jefe. Las partidas guardadas llevan `run.v = 2`; las de la estructura anterior se descartan.
-  - Para añadir una zona: entrada en `ZONES`, tileset y decoración en `sprites.js` (decoración: 6 marcos por zona), 3 entradas en `FLOOR_POOLS`, sus jefes en `ZONES[z].bosses` y sus pistas `explore_<id>` y `boss_<id>` en `TRACKS` (`sfx.js`).
+  - Para añadir una zona: entrada en `ZONES`, tileset y decoración en `sprites.js` (decoración: 6 marcos por zona en `decor`, marcos `zona*6`; hay que mover los de la médula y el ganglio, que van detrás), 3 entradas en `FLOOR_POOLS`, sus jefes en `ZONES[z].bosses` y sus pistas `explore_<id>` y `boss_<id>` en `TRACKS` (`sfx.js`).
 - **Sistemas:** 15 mejoras, enciclopedia y memoria inmunológica entre partidas.
 - **Desbloqueo de células** (`unlock` en `cells.js`, `isUnlocked()`):
   - Neutrófilo: libre desde el principio.
@@ -73,10 +75,11 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
     - Consejos de una vez por partida (`tip(id)` en `GameScene`, textos `tip_<id>` en `i18n.js`, registro en `run.tips`): puertas cerradas, daño, proteínas, objetos, sala limpia, vesícula, ganglio, puerta sellada, portal de salida, jefe, enciclopedia, memoria y zona nueva. En `UIScene` esperan su turno en `tipQueue` y se cierran solos o al tocarlos.
   - Las cartas de mejora muestran primero el efecto.
 - **Estructura de piso:** la sala del jefe está sellada hasta limpiar todas las demás (`lockBossRoom`/`checkBossUnlock`). Las mejoras se eligen al recoger una vesícula en el centro de la sala de mejora y tras el jefe (`spawnVesicle`).
+- **Velocidad:** todas las células se mueven un 18% más rápido (`MOVE_PACE` en `buildStats`).
 - **Médula ósea y tiendas** (`src/data/shop.js`, `ShopScene`):
-  - Cada partida empieza en la médula ósea (`run.floor = -1`, `generateHub`, `setupHub`), con un portal a la infección. Tiene su propio tileset (`tiles_marrow`: hueso trabecular y médula roja) y decoración (marcos 12-17 de `decor`). No se guarda la partida ahí y salir no cuenta como partida.
+  - Cada partida empieza en la médula ósea (`run.floor = -1`, `generateHub`, `setupHub`), con un portal a la infección. Tiene su propio tileset (`tiles_marrow`: hueso trabecular y médula roja) y decoración (marcos 18-23 de `decor`). No se guarda la partida ahí y salir no cuenta como partida.
   - **Citocinas** (`Save.citos`): moneda entre partidas que se gana al terminar (eliminados + 20 por piso + 40 por jefe). La **célula madre** vende mejoras permanentes (`MARROW_ITEMS`, `Save.metaLevel`, aplicadas en `buildStats`/`newRun`) y la **célula dendrítica** vende vacunas (`Save.vaccinate`: memoria nivel 1).
-  - **Proteínas** (`run.proteins`): moneda dentro de la partida que sueltan los enemigos. Cada piso tiene una sala `shop` (ganglio linfático, con velo azulado, folículos, vénulas y fibras reticulares (marcos 18-20 de `decor`) y linfocitos paseando (`nodeLymphocytes`)) con consumibles, una molécula al azar y **acompañantes** (`HELPERS`, máximo 2, en `run.helpers`, lógica en `updateHelpers`): plaqueta, célula dendrítica, complemento (órbitas) y mastocito.
+  - **Proteínas** (`run.proteins`): moneda dentro de la partida que sueltan los enemigos. Cada piso tiene una sala `shop` (ganglio linfático, con velo azulado, folículos, vénulas y fibras reticulares (marcos 24-26 de `decor`) y linfocitos paseando (`nodeLymphocytes`)) con consumibles, una molécula al azar y **acompañantes** (`HELPERS`, máximo 2, en `run.helpers`, lógica en `updateHelpers`): plaqueta, célula dendrítica, complemento (órbitas) y mastocito.
   - Vendedores con `spawnVendor`; la tienda se reabre al alejarse y volver.
 - **Guardado:** la partida se guarda al empezar cada piso (`Save.saveRun`) y se retoma desde el menú con "Continuar".
 - **15 mejoras**, incluida *Degranulación masiva* (disparo triple; `stats.multishot`).
@@ -96,6 +99,8 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
   - Sombras de las células dibujadas en `postupdate` (no se quedan atrás) y sombras de los muros (`drawWallShadows`).
   - Halo aditivo (`glowAt`, textura `glow`) en el portal, la vesícula y los destellos de `burstFx`. Portal en espiral de 6 cuadros.
   - Decoración de la dermis (`decor`) solo con giros rectos, partículas ambientales, viñeta y anillo de lisis.
+  - `Painter.rod` (bacilo con sombreado cilíndrico) y `Painter.flagellum` (flagelo ondulado); cápsulas translúcidas con `capsule()` en `brain.js`.
+  - La enciclopedia pagina la lista cuando no caben las entradas.
 
 ## Próximos pasos sugeridos
 
@@ -103,5 +108,5 @@ La hoja de ruta completa está en `docs/ROADMAP.md`.
 
 1. Eosinófilo (parásitos, zona intestino).
 2. Más arte: sprites hechos a mano (ya hay música procedural en `sfx.js`, objeto `Music`).
-3. Zona 3, el sistema nervioso (difícil): meningococo, *Cryptococcus*, toxoplasma; jefes: rabia y glioblastoma. Después: tienda (moneda: proteínas), ayudantes y jefe secreto lupus (autoinmunidad).
+3. Microglía (célula del cerebro) y jefe secreto lupus (autoinmunidad).
 4. Empaquetado con Capacitor para Android y publicación (itch.io o GitHub Pages).

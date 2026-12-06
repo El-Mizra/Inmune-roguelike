@@ -179,7 +179,7 @@ export const ENEMIES = {
   },
   infected: {
     simpleName: { es: 'Célula infectada', en: 'Infected cell' },
-    name: { es: 'Queratinocito infectado', en: 'Infected keratinocyte' },
+    name: { es: 'Célula infectada', en: 'Infected cell' },
     category: 'host',
     tags: ['infected', 'virus'],
     texture: 'kera_infected',
@@ -190,8 +190,8 @@ export const ENEMIES = {
     radius: 7,
     hidden: true,
     summary: {
-      es: 'Célula de la piel convertida en fábrica de virus.',
-      en: 'A skin cell turned into a virus factory.',
+      es: 'Célula del cuerpo (de la piel, del intestino o una neurona) convertida en fábrica de virus o en escondite de parásitos.',
+      en: 'A body cell (from the skin, the gut or a neuron) turned into a virus factory or a parasite hideout.',
     },
     facts: {
       es: [
@@ -506,6 +506,246 @@ export const ENEMIES = {
       en: 'When it turns into a spore it is invulnerable: stay away from its toxin clouds and wait.',
     },
   },
+
+  // ---------------- Zona 3: sistema nervioso ----------------
+  meningo: {
+    name: 'Neisseria meningitidis',
+    simpleName: { es: 'Meningococo', en: 'Meningococcus' },
+    category: 'gramNeg',
+    tags: ['bacteria', 'gramNeg'],
+    texture: 'meningo',
+    hp: 6,
+    speed: 62,
+    contactDamage: 1,
+    cost: 3, // por pareja
+    radius: 5,
+    // la cápsula reduce el daño hasta que el microbio queda opsonizado
+    capsule: 0.55,
+    blebs: { every: 2900, n: 5, speed: 52 },
+    summary: {
+      es: 'Diplococo con cápsula que causa meningitis. Suelta vesículas cargadas de endotoxina.',
+      en: 'An encapsulated diplococcus that causes meningitis. It sheds endotoxin-loaded vesicles.',
+    },
+    facts: {
+      es: [
+        'Siempre aparece en parejas (diplococo), con forma de dos frijoles enfrentados.',
+        'Su cápsula de azúcares impide que los fagocitos lo atrapen; los anticuerpos y el complemento la "recubren" (opsonización) y la neutralizan.',
+        'Libera vesículas de su membrana externa llenas de endotoxina (LOS), que provocan una inflamación muy intensa.',
+        'Las vacunas contra el meningococo están hechas con trozos de su cápsula: enseñan a tus linfocitos B a reconocerla.',
+      ],
+      en: [
+        'It always comes in pairs (a diplococcus), shaped like two facing beans.',
+        'Its sugar capsule keeps phagocytes from grabbing it; antibodies and complement coat it (opsonization) and cancel it out.',
+        'It sheds outer-membrane vesicles full of endotoxin (LOS), which trigger very strong inflammation.',
+        'Meningococcal vaccines are made from pieces of its capsule: they teach your B cells to recognize it.',
+      ],
+    },
+    tip: {
+      es: 'Su cápsula reduce tu daño. Los anticuerpos del linfocito B y el complemento C3b la anulan.',
+      en: 'Its capsule reduces your damage. B cell antibodies and complement C3b cancel it.',
+    },
+  },
+  crypto: {
+    name: 'Cryptococcus neoformans',
+    simpleName: { es: 'Levadura encapsulada', en: 'Capsule yeast' },
+    category: 'fungus',
+    tags: ['fungus'],
+    texture: 'crypto',
+    hp: 12,
+    speed: 22,
+    contactDamage: 1,
+    cost: 2,
+    radius: 6,
+    cloud: { every: 3600, r: 22, dur: 3200 },
+    titan: { at: 0.5, scale: 1.6, armor: 0.7 },
+    summary: {
+      es: 'Hongo con una cápsula enorme. Suelta nubes que te frenan y puede volverse una célula titán.',
+      en: 'A fungus with a huge capsule. It releases clouds that slow you and can become a titan cell.',
+    },
+    facts: {
+      es: [
+        'Vive en el suelo y en excrementos de paloma; se respira y, si las defensas están bajas, viaja hasta el cerebro.',
+        'Al microscopio, con tinta china, su cápsula se ve como un halo blanco alrededor de la levadura.',
+        'Suelta el azúcar de su cápsula (glucuronoxilomanano), que "adormece" a las células inmunes y frena su llegada.',
+        'Puede convertirse en "célula titán", tan grande que ningún fagocito puede tragársela.',
+      ],
+      en: [
+        'It lives in soil and pigeon droppings; it is inhaled and, if defenses are low, travels to the brain.',
+        'Under the microscope with India ink, its capsule looks like a white halo around the yeast.',
+        'It sheds its capsule sugar (glucuronoxylomannan), which dulls immune cells and slows their arrival.',
+        'It can become a "titan cell", so big that no phagocyte can swallow it.',
+      ],
+    },
+    tip: {
+      es: 'Evita sus nubes blancas: te vuelven lento. Al quedar a media vida crece y resiste más.',
+      en: 'Avoid its white clouds: they slow you down. At half health it grows and gets tougher.',
+    },
+  },
+  toxo: {
+    name: 'Toxoplasma gondii',
+    simpleName: { es: 'Parásito del gato', en: 'Cat parasite' },
+    category: 'protozoan',
+    tags: ['protozoan'],
+    texture: 'toxo',
+    hp: 8,
+    speed: 150,
+    contactDamage: 1,
+    cost: 2,
+    radius: 4,
+    group: 2,
+    infect: { burstAfter: 5200, virions: 2 },
+    summary: {
+      es: 'Parásito en forma de media luna que se desliza a toda velocidad y se esconde en las neuronas.',
+      en: 'A crescent-shaped parasite that glides at full speed and hides inside neurons.',
+    },
+    facts: {
+      es: [
+        'Su anfitrión final es el gato, pero puede infectar a casi cualquier animal de sangre caliente, incluidos nosotros.',
+        'Avanza por "motilidad de deslizamiento": un motor de actina y miosina bajo su membrana lo impulsa sin flagelos ni patas.',
+        'Dentro de las neuronas forma quistes con cientos de parásitos dormidos que pueden durar toda la vida.',
+        'Los linfocitos T y el interferón gamma lo mantienen dormido; si las defensas caen, los quistes se reactivan.',
+      ],
+      en: [
+        'Its final host is the cat, but it can infect almost any warm-blooded animal, including us.',
+        'It moves by "gliding motility": an actin-myosin motor under its membrane pushes it with no flagella or legs.',
+        'Inside neurons it forms cysts with hundreds of dormant parasites that can last a lifetime.',
+        'T cells and interferon gamma keep it dormant; if defenses drop, the cysts reactivate.',
+      ],
+    },
+    tip: {
+      es: 'Se lanza en línea recta y luego se detiene: muévete de lado. Si entra en una neurona, destruye el quiste antes de que se abra.',
+      en: 'It darts in a straight line and then stops: sidestep it. If it enters a neuron, destroy the cyst before it opens.',
+    },
+  },
+  naegleria: {
+    name: 'Naegleria fowleri',
+    simpleName: { es: 'Ameba come-cerebros', en: 'Brain-eating amoeba' },
+    category: 'protozoan',
+    tags: ['protozoan'],
+    texture: 'naegleria',
+    hp: 16,
+    speed: 30,
+    contactDamage: 1,
+    cost: 3,
+    radius: 7,
+    summary: {
+      es: 'Ameba que muerde con sus "copas" y a veces se transforma en una forma rápida con flagelos.',
+      en: 'An amoeba that bites with its "food cups" and sometimes turns into a fast flagellated form.',
+    },
+    facts: {
+      es: [
+        'Vive en agua dulce tibia (lagos, ríos, piscinas mal cloradas) y entra por la nariz al bucear o saltar al agua.',
+        'Sube por el nervio olfativo hasta el cerebro: por eso le dicen "ameba come-cerebros", aunque la infección es rarísima.',
+        'Arranca trocitos de nuestras células con unas estructuras en forma de copa (amebostomas).',
+        'Puede cambiar de forma: ameba para comer y flagelada para nadar, y quiste para resistir.',
+      ],
+      en: [
+        'It lives in warm fresh water (lakes, rivers, poorly chlorinated pools) and enters through the nose when diving or jumping in.',
+        'It climbs the olfactory nerve to the brain: that is why it is called the "brain-eating amoeba", though infection is extremely rare.',
+        'It nibbles off bits of our cells with cup-shaped structures (amoebostomes).',
+        'It can change shape: amoeba to feed, flagellate to swim, and cyst to endure.',
+      ],
+    },
+    tip: {
+      es: 'Como ameba es lenta pero muerde de cerca (aviso rojo). Cuando se vuelve flagelada corre mucho, pero recibe más daño.',
+      en: 'As an amoeba it is slow but bites up close (red warning). When it turns flagellate it runs fast but takes more damage.',
+    },
+  },
+  rabiesv: {
+    name: { es: 'Virión de la rabia', en: 'Rabies virion' },
+    category: 'virus',
+    tags: ['virus'],
+    texture: 'rabiesv',
+    hp: 3,
+    speed: 56,
+    contactDamage: 1,
+    cost: 0,
+    radius: 3,
+    hidden: true,
+    infect: { burstAfter: 4600, virions: 2 },
+  },
+  gliocell: {
+    name: { es: 'Célula infiltrante', en: 'Infiltrating cell' },
+    category: 'cancer',
+    tags: ['cancer'],
+    texture: 'gliocell',
+    hp: 10,
+    speed: 38,
+    contactDamage: 1,
+    cost: 0,
+    radius: 5,
+    hidden: true,
+  },
+  rabies: {
+    name: { es: 'Virus de la rabia', en: 'Rabies virus' },
+    simpleName: { es: 'Virus de la rabia', en: 'Rabies virus' },
+    category: 'virus',
+    tags: ['virus', 'boss'],
+    texture: 'rabies',
+    hp: 640,
+    speed: 46,
+    contactDamage: 1,
+    cost: 0,
+    radius: 16,
+    boss: true,
+    summary: {
+      es: 'Virus con forma de bala que viaja por los nervios hasta el cerebro y vuelve agresivo a su anfitrión.',
+      en: 'A bullet-shaped virus that travels along nerves to the brain and makes its host aggressive.',
+    },
+    facts: {
+      es: [
+        'Entra por la mordida de un animal infectado y sube por los axones de los nervios hasta el cerebro, a unos milímetros por hora.',
+        'Viaja "escondido" dentro de las neuronas, donde los anticuerpos no lo alcanzan, y causa muy poca inflamación.',
+        'Dentro de las neuronas forma acúmulos llamados cuerpos de Negri, que ayudan a diagnosticarlo.',
+        'Si llega al cerebro es casi siempre mortal, pero la vacuna puesta a tiempo tras la mordida lo detiene: tus anticuerpos lo frenan antes.',
+      ],
+      en: [
+        'It enters through the bite of an infected animal and climbs nerve axons to the brain, a few millimeters per hour.',
+        'It travels hidden inside neurons, where antibodies cannot reach it, and causes very little inflammation.',
+        'Inside neurons it forms clumps called Negri bodies, which help diagnose it.',
+        'Once it reaches the brain it is almost always fatal, but a vaccine given promptly after a bite stops it: your antibodies catch it first.',
+      ],
+    },
+    tip: {
+      es: 'Embiste tres veces seguidas (línea roja). Las líneas moradas son axones: sal de ellas antes de que se enciendan.',
+      en: 'It charges three times in a row (red line). Purple lines are axons: step off them before they light up.',
+    },
+  },
+  glioblastoma: {
+    name: { es: 'Glioblastoma', en: 'Glioblastoma' },
+    simpleName: { es: 'Glioblastoma', en: 'Glioblastoma' },
+    category: 'cancer',
+    tags: ['cancer', 'boss'],
+    texture: 'glioblastoma',
+    hp: 700,
+    speed: 14,
+    contactDamage: 1,
+    cost: 0,
+    radius: 22,
+    boss: true,
+    summary: {
+      es: 'Tumor cerebral muy agresivo. Se infiltra en el tejido y apaga a las células inmunes.',
+      en: 'A very aggressive brain tumor. It infiltrates the tissue and switches off immune cells.',
+    },
+    facts: {
+      es: [
+        'Nace de las células glía, las que sostienen y alimentan a las neuronas (sobre todo de los astrocitos).',
+        'Sus células se infiltran a lo largo de las fibras y los vasos del cerebro, por eso es tan difícil de quitar por completo.',
+        'Crece tan rápido que su centro se queda sin oxígeno y muere (necrosis); alrededor, sus células se alinean en "empalizada".',
+        'Libera TGF-β y otras señales que frenan a los linfocitos T: es uno de los tumores que mejor se esconde del sistema inmune.',
+      ],
+      en: [
+        'It arises from glial cells, the ones that support and feed neurons (mostly astrocytes).',
+        'Its cells infiltrate along the brain fibers and vessels, which is why it is so hard to remove completely.',
+        'It grows so fast that its center runs out of oxygen and dies (necrosis); around it, its cells line up in a "palisade".',
+        'It releases TGF-β and other signals that hold back T cells: it is one of the tumors that best hides from the immune system.',
+      ],
+    },
+    tip: {
+      es: 'Las raíces moradas avanzan por el suelo: esquívalas. Sal del anillo de TGF-β o tu daño bajará un rato.',
+      en: 'Purple roots creep across the floor: dodge them. Leave the TGF-β ring or your damage drops for a while.',
+    },
+  },
 };
 
 // Qué especies pueden aparecer en cada piso (con peso relativo).
@@ -553,9 +793,30 @@ export const FLOOR_POOLS = [
     ['rotavirus', 3],
     ['calbicans', 1],
   ],
+  // Piso 3-1: sistema nervioso, meningitis.
+  [
+    ['meningo', 4],
+    ['crypto', 3],
+    ['toxo', 2],
+  ],
+  // Piso 3-2: llegan las amebas.
+  [
+    ['meningo', 3],
+    ['crypto', 3],
+    ['toxo', 3],
+    ['naegleria', 2],
+  ],
+  // Piso 3-3: encefalitis mixta; el herpes es la causa más común de encefalitis viral.
+  [
+    ['meningo', 3],
+    ['crypto', 2],
+    ['toxo', 3],
+    ['naegleria', 3],
+    ['hsv1', 2],
+  ],
 ];
 
-export const FLOOR_BOSSES = ['mrsa', 'melanoma', 'giardiaboss', 'cdiff'];
+export const FLOOR_BOSSES = ['mrsa', 'melanoma', 'giardiaboss', 'cdiff', 'rabies', 'glioblastoma'];
 
 // Orden en la enciclopedia.
 export const CODEX_PATHOGENS = [
@@ -573,4 +834,10 @@ export const CODEX_PATHOGENS = [
   'giardia',
   'giardiaboss',
   'cdiff',
+  'meningo',
+  'crypto',
+  'toxo',
+  'naegleria',
+  'rabies',
+  'glioblastoma',
 ];

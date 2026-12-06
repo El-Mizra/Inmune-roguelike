@@ -61,13 +61,15 @@ export const UPGRADES = {
   },
   c3b: {
     name: { es: 'Complemento C3b', en: 'Complement C3b' },
-    effect: { es: '+25% daño contra todas las bacterias', en: '+25% damage vs all bacteria' },
+    effect: { es: '+25% daño contra todas las bacterias y atraviesa cápsulas', en: '+25% damage vs all bacteria and pierces capsules' },
     fact: {
       es: 'Proteína del complemento que "recubre" a los microbios (opsonización) para que los fagocitos los atrapen mejor.',
       en: 'A complement protein that coats microbes (opsonization) so phagocytes can grab them more easily.',
     },
     apply: (s) => {
       s.bonus.bacteria += 0.25;
+      // recubre la cápsula del meningococo: ya no reduce el daño
+      s.capsuleBreak = true;
     },
   },
   lactoferrin: {

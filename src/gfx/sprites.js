@@ -1,5 +1,6 @@
 import { makeTexture, rng } from './painter.js';
 import { generateUpgradeIcons } from './icons.js';
+import { BRAIN, generateBrainTextures, createBrainAnimations, drawBrainDecor } from './brain.js';
 
 // Paletas inspiradas en tinciones histológicas reales:
 // - Giemsa/Wright para leucocitos (núcleo morado, citoplasma rosa pálido).
@@ -178,15 +179,13 @@ function drawSpyogenes(p) {
 }
 
 function drawPaeruginosa(p, f) {
-  // bacilo (bastón) Gram − con flagelo polar
+  // bacilo (bastón) Gram − con un flagelo polar que ondula
   const body = ['#1f5d5a', '#2e8d84', '#4fc0ad', '#a5f0dc'];
-  p.blob(9, 5, 5, body, null, 2.8);
-  const fl = '#6fd9c4';
-  const wave = f === 0 ? [0, 1, 1, 0, -1, -1] : [1, 0, -1, -1, 0, 1];
-  for (let i = 0; i < 6; i++) p.set(3 - i * 0.5 - (i > 2 ? 1 : 0), 5 + wave[i], fl);
-  p.set(2, 5 + wave[2], fl);
-  p.set(1, 5 + wave[4], fl);
-  p.set(0, 5 + wave[5], fl);
+  p.flagellum(5, 5, Math.PI, 5, 1.1, f * Math.PI, '#6fd9c4');
+  p.rod(7, 5, 12.4, 5, 2.8, body);
+  // gránulos de piocianina (pigmento azul-verdoso)
+  p.set(10, 6, '#1f5d5a');
+  p.set(8, 4, '#7ae0cc');
   p.outline(PAL.outline);
 }
 
@@ -311,57 +310,72 @@ function drawTumorNode(p, f) {
 const GNEG = ['#7a2238', '#b8405a', '#e57a90', '#ffd0da'];
 
 function drawSalmonella(p, f) {
-  p.blob(8, 5, 5, GNEG, null, 2.6);
-  // flagelos perítricos (alrededor de todo el cuerpo)
-  const w = f ? 1 : -1;
-  for (const [x, y, dx, dy] of [[3, 3, -2, -2], [3, 7, -2, 2], [8, 1, w, -1], [8, 9, -w, 1], [13, 3, 2, -2], [13, 7, 2, 2]]) {
-    p.set(x + dx, y + dy, '#f0a0b0');
+  // flagelos perítricos (alrededor de todo el cuerpo) que ondulan al nadar
+  const ph = f * Math.PI;
+  for (const [x, y, a] of [[5, 3.5, -2.3], [8.5, 3, -1.57], [12, 3.5, -0.8], [5, 7.5, 2.3], [8.5, 8, 1.57], [12, 7.5, 0.8]]) {
+    p.flagellum(x, y, a, 3.2, 0.7, ph + x, '#f0a0b8');
   }
+  p.rod(5.5, 5.5, 11.5, 5.5, 2.7, GNEG);
+  p.set(9, 6, GNEG[0]);
   p.outline(PAL.outline);
 }
 
 function drawEcoli(p, f) {
-  p.blob(6, 4, 4, ['#7a3a22', '#b8653a', '#e59a6a', '#ffe0c8'], null, 2.3);
-  // fimbrias (pili) para adherirse
-  const pts = f ? [[1, 2], [11, 2], [3, 7], [9, 7]] : [[1, 4], [11, 4], [5, 0], [7, 7]];
-  for (const [x, y] of pts) p.set(x, y, '#e59a6a');
+  // bacilo corto con fimbrias (pelos para adherirse) y un flagelo H7 detrás
+  p.flagellum(2.5, 4.5, Math.PI, 2.5, 0.8, f * Math.PI, '#f0b088');
+  const fim = f ? [[4, 1], [7, 1], [10, 2], [4, 7], [7, 8], [10, 7]] : [[5, 1], [8, 1], [10, 1], [5, 8], [8, 7], [10, 8]];
+  for (const [x, y] of fim) p.set(x, y, '#e8a878');
+  p.rod(4.6, 4.5, 8.6, 4.5, 2.4, ['#7a3a22', '#b8653a', '#e59a6a', '#ffe0c8']);
   p.outline(PAL.outline);
 }
 
 function drawRotavirus(p, f) {
-  // rueda: cápside de triple capa con "radios"
-  p.disc(5.5, 5.5, 4.6, '#2a6a5e');
-  p.disc(5.5, 5.5, 3.4, '#5ab0a0');
-  p.disc(5.5, 5.5, 1.6, '#c8f0e8');
-  const a0 = f ? 0.4 : 0;
-  for (let i = 0; i < 6; i++) {
-    const a = a0 + (i / 6) * Math.PI * 2;
-    p.set(5.5 + Math.cos(a) * 4.6, 5.5 + Math.sin(a) * 4.6, '#c8f0e8');
+  // rueda: cápside de triple capa con espículas VP4 y capsómeros en anillo
+  const a0 = f ? Math.PI / 8 : 0;
+  for (let i = 0; i < 8; i++) {
+    const a = a0 + (i / 8) * Math.PI * 2;
+    p.set(5.5 + Math.cos(a) * 5.2, 5.5 + Math.sin(a) * 5.2, '#c8f0e8');
   }
+  p.blob(5.5, 5.5, 4.4, ['#1e5a50', '#2f8676', '#5ab0a0', '#c8f0e8']);
+  for (let i = 0; i < 8; i++) {
+    const a = a0 + (i / 8) * Math.PI * 2 + Math.PI / 8;
+    p.set(5.5 + Math.cos(a) * 2.8, 5.5 + Math.sin(a) * 2.8, i % 2 ? '#1e5a50' : '#8ad8c8');
+  }
+  p.disc(5.5, 5.5, 1.3, '#e6fff8');
   p.outline(PAL.outline);
 }
 
 const GIARDIA = ['#3e5e6e', '#6a92a4', '#a8cad8', '#e8f8ff'];
 // Giardia vista de frente: "cara" con dos núcleos y disco adhesivo, flagelos hacia atrás
 function drawGiardiaShape(p, f, s, cx, cy) {
-  p.blob(cx, cy, 5.4 * s, GIARDIA, (a) => 1 + (Math.sin(a) > 0 ? -0.18 * Math.sin(a) : 0), 6.2 * s);
-  p.disc(cx - 2 * s, cy - 1.5 * s, 1.3 * s, '#2a3a5a');
-  p.disc(cx + 2 * s, cy - 1.5 * s, 1.3 * s, '#2a3a5a');
-  p.ellipse(cx, cy - 3 * s, 3.5 * s, 1.4 * s, '#c8e4ee');
-  const w = f ? 1 : -1;
+  // flagelos (4 pares) que salen por detrás y ondulan
   for (let i = 0; i < 4; i++) {
-    const x0 = cx + (i - 1.5) * 1.6 * s;
-    p.line(x0, cy + 5.5 * s, x0 + w * s * (i % 2 ? 1 : -1), cy + 8.5 * s, '#a8cad8');
+    const x0 = cx + (i - 1.5) * 1.2 * s;
+    const a = Math.PI / 2 + (i - 1.5) * 0.55;
+    const amp = 0.18 * s + 0.25;
+    p.flagellum(x0, cy + 4 * s, a, 5.2 * s, amp, f * Math.PI + i * 1.7, GIARDIA[2]);
+    if (s > 1) p.flagellum(x0 + 1, cy + 4 * s, a, 5.2 * s, amp, f * Math.PI + i * 1.7, GIARDIA[2]);
   }
+  // cuerpo en forma de pera (más ancho arriba)
+  p.blob(cx, cy, 5.4 * s, GIARDIA, (a) => 1 + (Math.sin(a) > 0 ? -0.2 * Math.sin(a) : 0), 6.2 * s);
+  // disco adhesivo ventral (la "cara") con dos núcleos
+  p.ellipse(cx, cy - 1.6 * s, 4.2 * s, 3 * s, '#c8e4ee');
+  p.ellipse(cx, cy - 1.6 * s, 3.4 * s, 2.3 * s, '#b0d4e2');
+  for (const side of [-1, 1]) {
+    p.ellipse(cx + side * 1.8 * s, cy - 1.6 * s, 1.1 * s, 1.4 * s, '#2a3a5a');
+    p.set(cx + side * 1.8 * s - 0.3 * s, cy - 2.1 * s, '#e8f8ff');
+  }
+  // cuerpos medianos (barra oscura bajo los núcleos)
+  p.rect(Math.round(cx - 1.2 * s), Math.round(cy + 1.2 * s), Math.max(2, Math.round(2.4 * s)), Math.max(1, Math.round(0.7 * s)), '#3e5e6e');
 }
 
 function drawGiardia(p, f) {
-  drawGiardiaShape(p, f, 1, 7, 6.5);
+  drawGiardiaShape(p, f, 1, 7, 8);
   p.outline(PAL.outline);
 }
 
 function drawGiardiaBoss(p, f) {
-  drawGiardiaShape(p, f, 3, 21, 18);
+  drawGiardiaShape(p, f, 3, 21, 23);
   p.outline(PAL.outline);
 }
 
@@ -369,17 +383,27 @@ function drawGiardiaBoss(p, f) {
 const CDIFF = ['#3d2a5c', '#5e4290', '#8a6ac0', '#c0a8f0'];
 function drawCdiff(p, f) {
   const R = rng(321);
+  // bacilos grandes con espora subterminal ("palillo de tambor")
   const rods = [
     [14, 20, 0.5],
     [30, 16, -0.4],
     [24, 32, 0.2],
   ];
   for (const [x, y, a] of rods) {
-    for (let i = -8; i <= 8; i++) p.disc(x + Math.cos(a) * i, y + Math.sin(a) * i + (f ? Math.sin(i) * 0.4 : 0), 3.6, CDIFF[1]);
-    p.disc(x + Math.cos(a) * 9, y + Math.sin(a) * 9, 4.6, CDIFF[2]);
-    p.disc(x + Math.cos(a) * 9, y + Math.sin(a) * 9, 2.4, '#e8e0c0');
+    const w = f ? 0.6 : 0;
+    p.rod(x - Math.cos(a) * 8, y - Math.sin(a) * 8 + w, x + Math.cos(a) * 7, y + Math.sin(a) * 7 - w, 3.8, CDIFF);
   }
-  p.speckle('#8ac04a', 16, R);
+  for (const [x, y, a] of rods) {
+    const sx = x + Math.cos(a) * 9;
+    const sy = y + Math.sin(a) * 9;
+    p.blob(sx, sy, 3.6, ['#8a7a50', '#c8b88a', '#ece2c0', '#fffaf0']);
+  }
+  // toxinas A y B alrededor
+  for (let i = 0; i < 18; i++) {
+    const a = R() * Math.PI * 2;
+    const d = 18 + R() * 4;
+    p.set(24 + Math.cos(a) * d, 24 + Math.sin(a) * d, i % 3 ? '#8ac04a' : '#c8f080');
+  }
   p.outline(PAL.outline);
 }
 
@@ -394,17 +418,19 @@ function drawCdiffSpore(p) {
 function drawEnterocyte(p, infected, f) {
   const R = rng(infected ? 88 : 44);
   if (!infected) {
-    // célula columnar con "borde en cepillo" (microvellosidades) arriba
-    p.rect(3, 3, 10, 11, '#d98a6a');
-    p.rect(4, 4, 8, 9, '#f0b090');
-    for (let x = 3; x < 13; x += 2) p.set(x, 2, '#ffd0b0');
-    p.disc(8, 11, 1.8, '#5a3348');
+    // célula columnar con "borde en cepillo" (microvellosidades) arriba y núcleo abajo
+    for (let x = 4; x <= 12; x += 2) p.rect(x, 1, 1, 2, '#ffd0b0');
+    p.rod(8, 6.5, 8, 10, 4.8, ['#a85a42', '#d98a6a', '#f0b090', '#ffe0c8']);
+    p.blob(8, 11.2, 1.9, ['#3e2034', '#5a3348', '#7a5068']);
+    p.set(6, 6, '#c87a5a');
+    p.set(10, 8, '#c87a5a');
   } else {
-    const k = f ? 0.5 : 0;
-    p.rect(2, 2 - k, 13, 13 + k, '#8a3a6a');
-    p.rect(3, 3 - k, 11, 11 + k, '#b05a8a');
-    p.speckle('#7ae0d0', 8, R);
-    p.disc(8, 11, 1.8, '#2a1036');
+    // hinchada, con inclusiones virales (verde azulado)
+    const k = f ? 0.4 : 0;
+    for (let x = 4; x <= 13; x += 3) p.set(x, 1, '#e8a0c8');
+    p.rod(8.5, 6.5 - k, 8.5, 10.5, 5.6 + k, ['#5a2050', '#8a3a6a', '#b05a8a', '#e0a0c8']);
+    p.speckle('#7ae0d0', 8, R, ['#8a3a6a', '#b05a8a']);
+    p.blob(8.5, 11.5, 1.9, ['#1e0a26', '#2a1036', '#40204e']);
   }
   p.outline(PAL.outline);
 }
@@ -534,7 +560,13 @@ function drawTiles(scene, key, P, style) {
   // muro visto desde arriba: fibras de colágeno (piel) o vellosidades (intestino)
   paint(1, () => {
     px(P.wallTop, 0, 0, T, T);
-    if (style === 'marrow') {
+    if (style === 'brain') {
+      // sustancia blanca: haces de fibras con mielina, ondulados
+      for (let y = 1; y < T - 1; y += 3) {
+        const ph = Math.floor(R() * 6);
+        for (let x = 0; x < T; x++) if ((x + ph) % 7 !== 0) px(P.wallTop2, x, y + ((x + ph) % 8 < 4 ? 0 : 1), 1, 1);
+      }
+    } else if (style === 'marrow') {
       // hueso trabecular: láminas concéntricas con osteocitos en sus lagunas
       for (let y = 2; y < T - 1; y += 4) px(P.wallTop2, 1 + (y % 3), y, T - 4, 1);
       for (let i = 0; i < 3; i++) px('#6a5a44', 2 + Math.floor(R() * 12), 1 + Math.floor(R() * 13), 2, 1);
@@ -558,7 +590,7 @@ function drawTiles(scene, key, P, style) {
     px(P.wallTop, 0, 0, T, 3);
     px(P.wallTop2, 0, 0, T, 1);
     for (let x = 1; x < T; x += 4) px(P.wallFace2, x, 5, 2, 9);
-    px(style === 'gut' ? '#3a1810' : style === 'marrow' ? '#3a2e20' : '#3a1220', 0, T - 2, T, 2);
+    px(style === 'gut' ? '#3a1810' : style === 'marrow' ? '#3a2e20' : style === 'brain' ? '#1e1430' : '#3a1220', 0, T - 2, T, 2);
   });
   const floor = (base, specks) => () => {
     px(base, 0, 0, T, T);
@@ -569,7 +601,14 @@ function drawTiles(scene, key, P, style) {
   // suelo con un detalle: fibroblasto (piel) o bacteria de la microbiota (intestino)
   paint(5, () => {
     floor(P.floorA, 3)();
-    if (style === 'marrow') {
+    if (style === 'brain') {
+      // cuerpo de una neurona pequeña con su núcleo (tinción de Nissl)
+      px('#3c2a54', 6, 6, 4, 4);
+      px('#3c2a54', 7, 5, 2, 1);
+      px('#3c2a54', 8, 3, 1, 2);
+      px('#4e3a6a', 7, 7, 2, 2);
+      px('#24162f', 8, 8, 1, 1);
+    } else if (style === 'marrow') {
       // islote eritroblástico: precursores rojos alrededor de un macrófago
       px('#8a6a7a', 6, 6, 3, 3);
       for (const [x, y] of [[4, 5], [10, 6], [5, 10], [9, 10], [7, 4]]) px('#b0323e', x, y, 2, 2);
@@ -673,44 +712,46 @@ function drawDecor(p, f) {
   } else if (f === 11) {
     // placa de Peyer: grupo de linfocitos de la pared intestinal
     for (const [x, y] of [[5, 6], [9, 5], [7, 9], [11, 9], [5, 11]]) p.disc(x, y, 1.8, '#4b62a3');
-  } else if (f === 12) {
+  } else if (f >= 12 && f <= 17) {
+    drawBrainDecor(p, f);
+  } else if (f === 18) {
     // adipocito amarillo de la médula
     p.disc(8, 8, 6, '#8a7040');
     p.disc(8, 8, 5, '#d8bc6a');
     p.disc(7, 7, 2.2, '#f0dc9a');
     p.ellipse(13, 9, 0.9, 1.6, '#4e2a44');
-  } else if (f === 13) {
+  } else if (f === 19) {
     // megacariocito: célula gigante con núcleo lobulado; fabrica las plaquetas
     p.disc(8, 8, 6.5, '#a07088');
     for (const [x, y] of [[6, 6], [10, 7], [7, 10], [9, 9]]) p.disc(x, y, 1.9, '#4e2a5a');
     p.set(15, 4, '#e8b8c8');
     p.set(1, 12, '#e8b8c8');
-  } else if (f === 14) {
+  } else if (f === 20) {
     // sinusoide: vaso donde salen las células nuevas a la sangre
     p.rect(0, 5, 16, 6, '#3e0c18');
     for (const x of [3, 8, 13]) p.ellipse(x, 8, 2, 1.4, '#9a2a36');
-  } else if (f === 15) {
+  } else if (f === 21) {
     // nicho de células madre: grupito de células indiferenciadas
     for (const [x, y] of [[6, 6], [10, 6], [8, 10]]) {
       p.disc(x, y, 2.4, '#8a6a9a');
       p.disc(x, y, 1.3, '#4a3a7a');
     }
-  } else if (f === 16) {
+  } else if (f === 22) {
     // precursores mieloides (futuros neutrófilos)
     for (const [x, y] of [[4, 5], [9, 4], [12, 9], [6, 11]]) {
       p.disc(x, y, 1.9, '#c48aa8');
       p.set(x, y, '#6a2a5a');
     }
-  } else if (f === 17) {
+  } else if (f === 23) {
     // espícula de hueso con osteoblastos en el borde
     p.rect(2, 6, 12, 4, '#c8b894');
     p.rect(3, 7, 10, 2, '#e0d4b4');
     for (const x of [3, 7, 11]) p.disc(x + 0.5, 5, 1, '#7a5a8a');
-  } else if (f === 18) {
+  } else if (f === 24) {
     // folículo: nube de linfocitos B
     for (const [x, y] of [[5, 5], [8, 4], [11, 6], [4, 9], [8, 8], [12, 10], [6, 12], [10, 12]]) p.disc(x, y, 1.6, '#4b62a3');
     p.disc(8, 8, 1.2, '#8aa0d8');
-  } else if (f === 19) {
+  } else if (f === 25) {
     // vénula de endotelio alto: por aquí entran los linfocitos al ganglio
     p.disc(8, 8, 5.5, '#7a3a4a');
     p.disc(8, 8, 3, '#3e0c18');
@@ -718,7 +759,7 @@ function drawDecor(p, f) {
       const a = (i / 6) * Math.PI * 2;
       p.set(Math.round(8 + Math.cos(a) * 4.3), Math.round(8 + Math.sin(a) * 4.3), '#c88a9a');
     }
-  } else if (f === 20) {
+  } else if (f === 26) {
     // fibras reticulares que sostienen el ganglio
     p.line(0, 3, 16, 12, '#8a6a5a');
     p.line(3, 16, 12, 0, '#8a6a5a');
@@ -751,7 +792,8 @@ function drawVignette(scene) {
 
 export function generateTextures(scene) {
   generateUpgradeIcons(scene);
-  makeTexture(scene, 'decor', 16, 16, 21, drawDecor);
+  makeTexture(scene, 'decor', 16, 16, 27, drawDecor);
+  generateBrainTextures(scene);
   makeTexture(scene, 'shadow', 12, 5, 1, (p) => p.ellipse(6, 2.5, 6, 2.5, '#000000'));
   drawVignette(scene);
   makeTexture(scene, 'neutrophil', 22, 16, CELL_FRAMES, drawNeutrophil);
@@ -782,8 +824,8 @@ export function generateTextures(scene) {
   makeTexture(scene, 'salmonella', 17, 11, 2, drawSalmonella);
   makeTexture(scene, 'ecoli', 13, 9, 2, drawEcoli);
   makeTexture(scene, 'rotavirus', 11, 11, 2, drawRotavirus);
-  makeTexture(scene, 'giardia', 14, 16, 2, drawGiardia);
-  makeTexture(scene, 'giardiaboss', 42, 46, 2, drawGiardiaBoss);
+  makeTexture(scene, 'giardia', 14, 19, 2, drawGiardia);
+  makeTexture(scene, 'giardiaboss', 42, 54, 2, drawGiardiaBoss);
   makeTexture(scene, 'cdiff', 48, 48, 2, drawCdiff);
   makeTexture(scene, 'cdiff_spore', 40, 40, 1, drawCdiffSpore);
   makeTexture(scene, 'entero', 16, 16, 1, (p) => drawEnterocyte(p, false, 0));
@@ -876,6 +918,7 @@ export function generateTextures(scene) {
   drawTiles(scene, 'tiles_skin', PAL, 'skin');
   drawTiles(scene, 'tiles_gut', GUT, 'gut');
   drawTiles(scene, 'tiles_marrow', MARROW, 'marrow');
+  drawTiles(scene, 'tiles_brain', BRAIN, 'brain');
   // linfocito que pasea por el ganglio linfático (solo decorado)
   makeTexture(scene, 'lympho', 7, 7, 2, (p, f) => {
     p.disc(3.5, 3.5, 3 + (f ? 0.2 : 0), '#8aa0d8');
@@ -928,4 +971,5 @@ export function createAnimations(scene) {
   anim('spawn_blink', 'spawn', [0, 1, 2, 3], 10);
   anim('portal_spin', 'portal', [0, 1, 2, 3, 4, 5], 10);
   anim('vesicle_float', 'vesicle', [0, 1], 2);
+  createBrainAnimations(anim);
 }

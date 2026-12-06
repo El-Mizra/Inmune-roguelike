@@ -1,4 +1,5 @@
 import { Save, memoryTier } from '../systems/storage.js';
+import { BOSS_IDS } from './zones.js';
 
 // Células jugables. Por ahora solo el neutrófilo; el resto aparece como
 // "próximamente" para mostrar la dirección del juego.
@@ -200,7 +201,7 @@ export const CELLS = {
   tcd8: {
     playable: true,
     unlock: {
-      check: (s) => ['mrsa', 'melanoma', 'giardiaboss', 'cdiff'].some((id) => (s.kills[id] || 0) >= 1),
+      check: (s) => BOSS_IDS.some((id) => (s.kills[id] || 0) >= 1),
       text: { es: 'Derrota a cualquier jefe.', en: 'Defeat any boss.' },
     },
     texture: 'tcell',
@@ -290,7 +291,7 @@ export const CELLS = {
       // opsoniza: el enemigo marcado recibe +30% de daño de todo durante 4 s
       opsonize: true,
       // neutraliza: los viriones libres caen de un solo impacto
-      neutralize: ['hsv1'],
+      neutralize: ['hsv1', 'rotavirus', 'rabiesv'],
       name: { es: 'Anticuerpos (IgG)', en: 'Antibodies (IgG)' },
       desc: {
         es: 'Largo alcance y poco daño, pero marcan (opsonizan) al enemigo: recibe +30% de daño de todo durante 4 s. Neutralizan los virus libres de un impacto.',

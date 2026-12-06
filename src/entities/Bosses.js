@@ -427,3 +427,265 @@ export class CDiffBoss extends Enemy {
     }
   }
 }
+
+// Recorta la recta que pasa por (px, py) con dirección a al rectángulo de la sala
+// (por dentro de los muros). Devuelve los dos extremos del segmento.
+function clipToRoom(room, px, py, a) {
+  const T = 16;
+  const x0 = (room.x + 1.2) * T;
+  const x1 = (room.x + room.w - 1.2) * T;
+  const y0 = (room.y + 1.2) * T;
+  const y1 = (room.y + room.h - 1.2) * T;
+  const dx = Math.cos(a);
+  const dy = Math.sin(a);
+  let tMin = -1e9;
+  let tMax = 1e9;
+  for (const [p, d, lo, hi] of [[px, dx, x0, x1], [py, dy, y0, y1]]) {
+    if (Math.abs(d) < 1e-6) continue;
+    let ta = (lo - p) / d;
+    let tb = (hi - p) / d;
+    if (ta > tb) [ta, tb] = [tb, ta];
+    tMin = Math.max(tMin, ta);
+    tMax = Math.min(tMax, tb);
+  }
+  return { x1: px + dx * tMin, y1: py + dy * tMin, x2: px + dx * tMax, y2: py + dy * tMax };
+}
+
+// Distancia de un punto a un segmento.
+function distToSegment(px, py, s) {
+  const vx = s.x2 - s.x1;
+  const vy = s.y2 - s.y1;
+  const len2 = vx * vx + vy * vy || 1;
+  const k = Phaser.Math.Clamp(((px - s.x1) * vx + (py - s.y1) * vy) / len2, 0, 1);
+  return Math.hypot(px - (s.x1 + vx * k), py - (s.y1 + vy * k));
+}
+
+// ---------- Rabia: embestidas (agresividad), transporte axonal, saliva y viriones ----------
+export class RabiesBoss extends Enemy {
+  constructor(scene, x, y, room) {
+    super(scene, x, y, 'rabies', room);
+    this.body.setImmovable(true);
+    this.state = 'move';
+    this.nextAttack = this.gt + 1700;
+    this.pattern = 0;
+    this.lunges = 0;
+    this.axons = [];
+    this.tele = scene.add.graphics().setDepth(4);
+    // las neuronas del cerebro: el virus las usa para multiplicarse
+    scene.ensureHostCells(room, 4);
+  }
+
+  get enraged() {
+    return this.hp < this.maxHp * 0.5;
+  }
+
+  ai_rabies() {
+    const p = this.scene.player;
+    const g = this.tele;
+    g.clear();
+
+    // axones: primero una línea tenue de aviso, luego se encienden y dañan
+    for (const ax of this.axons) {
+      if (this.gt < ax.armAt) {
+        const pulse = 0.35 + 0.3 * Math.sin(this.gt * 0.025);
+        g.lineStyle(2, 0xb070ff, pulse);
+        g.lineBetween(ax.x1, ax.y1, ax.x2, ax.y2);
+      } else if (this.gt < ax.until) {
+        g.lineStyle(7, 0x8a40e0, 0.55);
+        g.lineBetween(ax.x1, ax.y1, ax.x2, ax.y2);
+        g.lineStyle(3, 0xf0d8ff, 0.95);
+        g.lineBetween(ax.x1, ax.y1, ax.x2, ax.y2);
+        if (!p.dead && distToSegment(p.x, p.y, ax) < 7) p.hurt(this.gt, 1);
+      } else ax.done = true;
+    }
+    this.axons = this.axons.filter((a) => !a.done);
+
+    if (this.state === 'prep') {
+      this.setVelocity(0, 0);
+      this.rotation = Math.atan2(this.dashTarget.y - this.y, this.dashTarget.x - this.x);
+      g.lineStyle(3, 0xff6b6b, 0.5 + 0.4 * Math.sin(this.gt * 0.03));
+      g.lineBetween(this.x, this.y, this.dashTarget.x, this.dashTarget.y);
+      if (this.gt >= this.stateUntil) {
+        this.state = 'dash';
+        this.stateUntil = this.gt + 420;
+        this.moveToward(this.dashTarget.x, this.dashTarget.y, this.enraged ? 320 : 280);
+      }
+      return;
+    }
+    if (this.state === 'dash') {
+      const b = this.body.blocked;
+      if (this.gt >= this.stateUntil || b.left || b.right || b.up || b.down) {
+        this.setVelocity(0, 0);
+        this.scene.cameras.main.shake(90, 0.003);
+        this.lunges -= 1;
+        if (this.lunges > 0) {
+          this.state = 'prep';
+          this.stateUntil = this.gt + (this.enraged ? 330 : 420);
+          this.dashTarget = this.scene.clampToRoom(this.room, p.x, p.y);
+        } else this.state = 'move';
+      }
+      return;
+    }
+
+    // avance hacia la célula; rodea los pilares si se atora
+    if (isStuck(this)) {
+      this.detour = clearPoint(this);
+      this.detourUntil = this.gt + 1300;
+    }
+    if (this.detour && this.gt < this.detourUntil) this.moveToward(this.detour.x, this.detour.y, this.speedNow());
+    else {
+      const a = this.angleToPlayer() + Math.sin(this.gt * 0.003) * 0.6;
+      const sp = this.speedNow();
+      this.setVelocity(Math.cos(a) * sp, Math.sin(a) * sp);
+    }
+    const v = this.body.velocity;
+    if (v.lengthSq() > 4) this.rotation = Math.atan2(v.y, v.x);
+
+    if (this.gt >= this.nextAttack) {
+      const kind = ['lunge', 'axons', 'spit', 'virions', 'axons', 'lunge', 'spit'][this.pattern++ % 7];
+      this.nextAttack = this.gt + (this.enraged ? 2100 : 2800);
+      const es = this.scene.lang === 'es';
+      if (kind === 'lunge') {
+        // la rabia vuelve agresivo al anfitrión: embestidas seguidas
+        this.lunges = this.enraged ? 4 : 3;
+        this.state = 'prep';
+        this.stateUntil = this.gt + 520;
+        this.dashTarget = this.scene.clampToRoom(this.room, p.x, p.y);
+        this.nextAttack += 1200;
+      } else if (kind === 'axons') {
+        const n = this.enraged ? 4 : 3;
+        const base = Math.random() * Math.PI;
+        for (let i = 0; i < n; i++) {
+          const a = base + (i / n) * Math.PI + (Math.random() - 0.5) * 0.3;
+          const ox = p.x + (Math.random() - 0.5) * 50;
+          const oy = p.y + (Math.random() - 0.5) * 50;
+          const seg = clipToRoom(this.room, ox, oy, a);
+          const delay = i * 260;
+          this.axons.push({ ...seg, armAt: this.gt + delay + (this.enraged ? 800 : 950), until: this.gt + delay + (this.enraged ? 1500 : 1650) });
+        }
+        this.scene.floatText(this.x, this.y - 26, es ? 'Transporte axonal' : 'Axonal transport', '#d0a8ff');
+      } else if (kind === 'spit') {
+        // se transmite por la saliva
+        const a = this.angleToPlayer();
+        const fan = (off) => {
+          for (let i = -3; i <= 3; i++) this.shoot(a + off + i * 0.15, 'saliva', 92);
+        };
+        fan(0);
+        if (this.enraged) this.scene.time.delayedCall(280, () => this.active && fan(0.075));
+        Sfx.enemyShot();
+      } else {
+        this.scene.ensureHostCells(this.room, 4);
+        for (let i = 0; i < 3; i++) {
+          if (this.scene.roomEnemyCount(this.room) >= 10) break;
+          const a = (i / 3) * Math.PI * 2 + Math.random();
+          this.scene.spawnEnemy('rabiesv', this.x + Math.cos(a) * 22, this.y + Math.sin(a) * 22, this.room);
+        }
+        this.scene.floatText(this.x, this.y - 26, es ? 'Infecta neuronas' : 'Infects neurons', '#e0a0c0');
+        Sfx.split();
+      }
+    }
+  }
+
+  onDeath() {
+    this.tele.destroy();
+  }
+}
+
+// ---------- Glioblastoma: infiltración, empalizada, TGF-β y células satélite ----------
+export class GlioblastomaBoss extends Enemy {
+  constructor(scene, x, y, room) {
+    super(scene, x, y, 'glioblastoma', room);
+    this.body.setImmovable(true);
+    this.nextAttack = this.gt + 1800;
+    this.pattern = 0;
+    this.tgfb = null;
+    this.waypoint = clearPoint(this);
+  }
+
+  get enraged() {
+    return this.hp < this.maxHp * 0.5;
+  }
+
+  ai_glioblastoma() {
+    const p = this.scene.player;
+    const es = this.scene.lang === 'es';
+    if (Phaser.Math.Distance.Between(this.x, this.y, this.waypoint.x, this.waypoint.y) < 8 || isStuck(this)) this.waypoint = clearPoint(this);
+    this.moveToward(this.waypoint.x, this.waypoint.y, this.speedNow());
+
+    if (this.enraged && !this.necrotic) {
+      // crece tan rápido que su centro muere sin oxígeno; ataca más seguido
+      this.necrotic = true;
+      this.scene.floatText(this.x, this.y - 34, es ? 'Necrosis' : 'Necrosis', '#c8a0d8');
+    }
+
+    // TGF-β: anillo de aviso; si la célula sigue dentro al final, su daño baja un rato
+    if (this.tgfb) {
+      const R = 96;
+      const k = (this.gt - this.tgfb.start) / 1100;
+      const g = this.tgfb.g;
+      g.clear();
+      g.lineStyle(2, 0xb48cff, 0.85);
+      g.strokeCircle(this.x, this.y, R);
+      g.fillStyle(0xb48cff, 0.1 + k * 0.15);
+      g.fillCircle(this.x, this.y, R * Math.min(1, k));
+      if (k >= 1) {
+        if (!p.dead && Phaser.Math.Distance.Between(this.x, this.y, p.x, p.y) < R) {
+          p.suppress(this.gt, 4500);
+          this.scene.floatText(p.x, p.y - 18, es ? 'TGF-β: daño reducido' : 'TGF-β: damage down', '#c8a8ff');
+        }
+        g.destroy();
+        this.tgfb = null;
+      }
+    }
+
+    if (this.gt >= this.nextAttack) {
+      const kind = ['infiltrate', 'palisade', 'tgfb', 'infiltrate', 'satellites', 'palisade'][this.pattern++ % 6];
+      this.nextAttack = this.gt + (this.enraged ? 2200 : 2900);
+      if (kind === 'infiltrate') {
+        // raíces de células tumorales que avanzan por el tejido
+        const n = this.enraged ? 4 : 3;
+        const base = this.angleToPlayer();
+        for (let i = 0; i < n; i++) {
+          const a = base + (i - (n - 1) / 2) * 0.45;
+          for (let step = 1; step <= 11; step++) {
+            this.scene.time.delayedCall(step * 110, () => {
+              if (!this.active || this.scene.ending) return;
+              const d = 22 + step * 14;
+              const pt = this.scene.clampToRoom(this.room, this.x + Math.cos(a) * d, this.y + Math.sin(a) * d);
+              this.scene.spawnHazard(pt.x, pt.y, 9, 1300, { telegraph: 380, color: 0x9a5ac0 });
+            });
+          }
+        }
+        this.scene.floatText(this.x, this.y - 34, es ? 'Infiltración' : 'Infiltration', '#c8a0d8');
+      } else if (kind === 'palisade') {
+        const rings = this.enraged ? 3 : 2;
+        const n = 16;
+        const off = Math.random();
+        for (let r = 0; r < rings; r++) {
+          this.scene.time.delayedCall(r * 320, () => {
+            if (!this.active) return;
+            for (let i = 0; i < n; i++) this.shoot(off + ((i + r * 0.5) / n) * Math.PI * 2, 'glioshot', 58 + r * 12);
+            Sfx.enemyShot();
+          });
+        }
+      } else if (kind === 'tgfb') {
+        if (!this.tgfb) {
+          this.tgfb = { start: this.gt, g: this.scene.add.graphics().setDepth(5) };
+          this.scene.floatText(this.x, this.y - 34, 'TGF-β', '#c8a8ff');
+        }
+      } else {
+        const n = this.enraged ? 3 : 2;
+        for (let i = 0; i < n; i++) {
+          if (this.scene.roomEnemyCount(this.room) >= 9) break;
+          const a = Math.random() * Math.PI * 2;
+          this.scene.spawnEnemy('gliocell', this.x + Math.cos(a) * 30, this.y + Math.sin(a) * 30, this.room);
+        }
+        Sfx.split();
+      }
+    }
+  }
+
+  onDeath() {
+    if (this.tgfb) this.tgfb.g.destroy();
+  }
+}

@@ -112,6 +112,49 @@ export class Painter {
     }
   }
 
+  // Bacilo (bastón con puntas redondas) sombreado como un cilindro, con la
+  // misma luz que `blob`: de (x0, y0) a (x1, y1) y radio r.
+  rod(x0, y0, x1, y1, r, pal) {
+    const lx = -0.6;
+    const ly = -0.75;
+    const vx = x1 - x0;
+    const vy = y1 - y0;
+    const len2 = vx * vx + vy * vy || 1;
+    const minX = Math.floor(Math.min(x0, x1) - r - 1);
+    const maxX = Math.ceil(Math.max(x0, x1) + r + 1);
+    const minY = Math.floor(Math.min(y0, y1) - r - 1);
+    const maxY = Math.ceil(Math.max(y0, y1) + r + 1);
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const px = x + 0.5;
+        const py = y + 0.5;
+        const k = Math.max(0, Math.min(1, ((px - x0) * vx + (py - y0) * vy) / len2));
+        const dx = (px - (x0 + vx * k)) / r;
+        const dy = (py - (y0 + vy * k)) / r;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > 1) continue;
+        const nz = Math.sqrt(1 - d2);
+        let light = (dx * lx + dy * ly) * 0.8 + nz * 0.6;
+        if (r >= 4) light += (x + y) & 1 ? 0.035 : -0.035;
+        let c = pal[1];
+        if (light < 0.25) c = pal[0];
+        else if (light > 0.82 && pal[3]) c = pal[3];
+        else if (light > 0.62) c = pal[2];
+        this.set(x, y, c);
+      }
+    }
+  }
+
+  // Flagelo ondulado de 1px desde (x, y) en la dirección a.
+  flagellum(x, y, a, len, amp, phase, c) {
+    const nx = -Math.sin(a);
+    const ny = Math.cos(a);
+    for (let i = 0; i <= len; i++) {
+      const w = Math.sin(i * 0.9 + phase) * amp;
+      this.set(x + Math.cos(a) * i + nx * w, y + Math.sin(a) * i + ny * w, c);
+    }
+  }
+
   // Contorno de 1px alrededor de todo lo dibujado. Es "selectivo", como en el
   // pixel art clásico: en el lado de la sombra (abajo/derecha) usa el color
   // oscuro tal cual y en el lado iluminado (arriba/izquierda) una mezcla con el

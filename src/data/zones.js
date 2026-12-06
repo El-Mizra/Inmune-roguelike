@@ -1,4 +1,4 @@
-// Zonas del cuerpo. Cada zona tiene 2 pisos; una partida recorre las zonas en orden.
+// Zonas del cuerpo. Cada zona tiene 3 pisos; una partida recorre las zonas en orden.
 export const ZONES = [
   {
     id: 'skin',
@@ -14,7 +14,17 @@ export const ZONES = [
     bosses: ['giardiaboss', 'cdiff'],
     hostInfected: 'entero_infected',
   },
+  {
+    id: 'brain',
+    name: { es: 'Sistema nervioso · Meningitis y encefalitis', en: 'Nervous system · Meningitis and encephalitis' },
+    host: 'neuron',
+    bosses: ['rabies', 'glioblastoma'],
+    hostInfected: 'neuron_infected',
+  },
 ];
+
+// Todos los jefes (para desbloqueos y estadísticas).
+export const BOSS_IDS = ZONES.flatMap((z) => z.bosses);
 
 // 3 pisos cortos por zona (x-1, x-2 y x-3 con jefe): partidas con más
 // avance y menos salas por piso, para que no se hagan monótonas.

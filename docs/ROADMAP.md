@@ -9,11 +9,14 @@ Objetivo: un juego estilo *Soul Knight* que se juegue igual de bien en **celular
 - [ ] Mando o gamepad en PC (la API Gamepad de Phaser).
 
 ## Fase 2. Contenido para runs de 15 a 20 minutos
-- [ ] **Zona 2, el pulmón:** *S. pneumoniae*, influenza y *Aspergillus*; como jefes, tuberculosis (granuloma) y cáncer de pulmón. Mecánica de zona: el moco ralentiza.
-- [ ] **Zona 3, el intestino:** *Salmonella*, *C. difficile* y helmintos; **eosinófilo** como célula nueva. Mecánica de zona: la microbiota amiga no se debe dañar.
+- [x] **Zona 2, el intestino:** *Salmonella*, *E. coli* O157:H7, rotavirus y *Giardia*; jefes Giardia gigante y *C. difficile*.
+- [x] **Zona 3, el sistema nervioso:** meningococo (cápsula), *Cryptococcus* (nubes que frenan, célula titán), *Toxoplasma* (se desliza e invade neuronas) y *Naegleria fowleri* (ameba y forma flagelada), más herpes (encefalitis); jefes **rabia** (embestidas, axones, saliva, viriones) y **glioblastoma** (infiltración, empalizada, TGF-β, células satélite).
+- [ ] **Eosinófilo** como célula nueva (parásitos: *Giardia*, *Toxoplasma*, helmintos).
+- [ ] **Microglía** como célula nueva (la célula inmune residente del cerebro).
+- [ ] **Zona del pulmón:** *S. pneumoniae*, influenza y *Aspergillus*; como jefes, tuberculosis (granuloma) y cáncer de pulmón. Mecánica de zona: el moco ralentiza.
 - [ ] **Zona 4, la sangre:** el flujo arrastra; sepsis y leucemia.
 - [ ] **Zona 5, el ganglio linfático:** VIH (convierte aliados en enemigos) y linfoma.
-- [ ] Ideas del equipo para revisar: **sistema digestivo** (*Giardia*, dificultad intermedia), **sistema nervioso** (jefe: rabia, difícil) y **sistema circulatorio** (jefe: lupus y autoinmunidad, donde tus propias células te atacan). Detalle en `GDD.md`.
+- [ ] Idea del equipo pendiente: **sistema circulatorio** (jefe: lupus y autoinmunidad, donde tus propias células te atacan). Detalle en `GDD.md`.
 - [ ] **Armas intercambiables** dentro de la partida (como en Soul Knight): distintos gránulos, anticuerpos IgM o IgA, etc.
 - [ ] **Sala de tienda** con "antígenos" como moneda y **eventos especiales** (vacuna, fiebre, antibiótico).
 
@@ -23,6 +26,8 @@ Objetivo: un juego estilo *Soul Knight* que se juegue igual de bien en **celular
 - [x] Tutorial opcional (pasos guiados en la médula y el primer piso, más consejos durante la partida).
 - [x] Movimiento fluido en pantallas de 60, 90 y 120 Hz; red de seguridad contra congelamientos (`guard.js`).
 - [x] Iconos de mejoras en las cartas y en la pausa; HUD con valores numéricos.
+- [x] Sprites con más detalle (v0.7): bacilos con sombreado cilíndrico (`Painter.rod`), flagelos ondulados (`Painter.flagellum`), cápsulas translúcidas y patógenos del intestino rehechos.
+- [x] Movimiento de las células un 18% más rápido (`MOVE_PACE` en `Player.js`).
 - [ ] Sinergias entre mejoras (combinaciones que se potencian), muy valoradas en los roguelikes actuales.
 - [ ] Sala inicial con las células para elegir caminando (como un "vestíbulo"), en lugar del menú.
 - [ ] Guardado en la nube (opcional, más adelante).

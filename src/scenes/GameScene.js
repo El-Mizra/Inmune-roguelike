@@ -4,8 +4,8 @@ import { HELPERS, MAX_HELPERS } from '../data/shop.js';
 import { Player } from '../entities/Player.js';
 import { CELLS, CELL_ORDER, isUnlocked } from '../data/cells.js';
 import { Enemy } from '../entities/Enemy.js';
-import { MRSABoss, MelanomaBoss, GiardiaBoss, CDiffBoss } from '../entities/Bosses.js';
-import { ZONES, zoneOf, floorLabel, TOTAL_FLOORS, isBossFloor, bossFor } from '../data/zones.js';
+import { MRSABoss, MelanomaBoss, GiardiaBoss, CDiffBoss, RabiesBoss, GlioblastomaBoss } from '../entities/Bosses.js';
+import { ZONES, zoneOf, floorLabel, TOTAL_FLOORS, isBossFloor, bossFor, BOSS_IDS } from '../data/zones.js';
 import { ENEMIES, FLOOR_POOLS, CODEX_PATHOGENS } from '../data/enemies.js';
 import { UPGRADES, UPGRADE_IDS } from '../data/upgrades.js';
 import { Controls } from '../systems/controls.js';
@@ -31,6 +31,14 @@ const BURST_COLORS = {
   giardia: 0xa8cad8,
   giardiaboss: 0xa8cad8,
   cdiff: 0x8a6ac0,
+  meningo: 0xe57a90,
+  crypto: 0xecdcb6,
+  toxo: 0x7ac8d8,
+  naegleria: 0x9ac88a,
+  rabiesv: 0xc89ab8,
+  gliocell: 0xb48ad0,
+  rabies: 0xc89ab8,
+  glioblastoma: 0xb48ad0,
 };
 
 // microbios lo bastante pequeños para ser fagocitados
@@ -94,7 +102,10 @@ export class GameScene extends Phaser.Scene {
     this.zoneDef = ZONES[this.zone];
     this.bossFloor = isBossFloor(this.floorIndex);
     this.hazards = [];
-    this.hpMult = 1 + this.floorIndex * 0.2;
+    // la vida de los enemigos crece por piso, más despacio a partir de la zona 3
+    // (las mejoras acumuladas ya compensan; si no, los pisos 3-x se vuelven lentos)
+    const fl = Math.max(0, this.floorIndex);
+    this.hpMult = 1 + Math.min(fl, 5) * 0.2 + Math.max(0, fl - 5) * 0.1;
     this.isHub = this.floorIndex < 0;
     // partidas guardadas antes de existir la tienda
     this.run.proteins = this.run.proteins || 0;
@@ -307,7 +318,7 @@ export class GameScene extends Phaser.Scene {
       mx /= len;
       my /= len;
     }
-    const spd = p.stats.speed * this.cheats.move;
+    const spd = p.stats.speed * this.cheats.move * (this.gt < (p.slowUntil || 0) ? 0.55 : 1);
     p.setVelocity(mx * spd, my * spd);
     if (this.gt < p.dashUntil) p.setVelocity(p.dashVX, p.dashVY);
     if (len > 0.1) {
@@ -536,9 +547,10 @@ export class GameScene extends Phaser.Scene {
 
   // Zonas peligrosas en el suelo (toxina Shiga, toxinas de C. difficile...).
   // Con `telegraph`, primero se muestra un aviso y luego empiezan a dañar.
-  spawnHazard(x, y, r, duration, { telegraph = 0, color = 0x6a9a2a } = {}) {
+  // slow: nube que no daña pero frena a la célula (cápsula de Cryptococcus)
+  spawnHazard(x, y, r, duration, { telegraph = 0, color = 0x6a9a2a, slow = false } = {}) {
     const g = this.add.graphics().setDepth(3);
-    this.hazards.push({ x, y, r, start: this.gt, armAt: this.gt + telegraph, until: this.gt + telegraph + duration, g, color });
+    this.hazards.push({ x, y, r, start: this.gt, armAt: this.gt + telegraph, until: this.gt + telegraph + duration, g, color, slow });
   }
 
   updateHazards() {
@@ -559,11 +571,23 @@ export class GameScene extends Phaser.Scene {
         h.g.fillCircle(h.x, h.y, h.r * k);
       } else {
         const fade = Math.min(1, (h.until - gt) / 500);
-        h.g.fillStyle(h.color, 0.38 * fade);
-        h.g.fillCircle(h.x, h.y, h.r);
-        h.g.lineStyle(1, h.color, 0.8 * fade);
-        h.g.strokeCircle(h.x, h.y, h.r);
-        if (!p.dead && Phaser.Math.Distance.Between(p.x, p.y, h.x, h.y) < h.r) p.hurt(gt, 1);
+        const inside = !p.dead && Phaser.Math.Distance.Between(p.x, p.y, h.x, h.y) < h.r;
+        if (h.slow) {
+          // niebla: varios círculos suaves en vez de un charco con borde
+          const w = Math.sin(gt * 0.004 + h.x) * 2;
+          h.g.fillStyle(h.color, 0.16 * fade);
+          h.g.fillCircle(h.x, h.y, h.r);
+          h.g.fillStyle(h.color, 0.14 * fade);
+          h.g.fillCircle(h.x - h.r * 0.35 + w, h.y - h.r * 0.2, h.r * 0.6);
+          h.g.fillCircle(h.x + h.r * 0.3 - w, h.y + h.r * 0.25, h.r * 0.55);
+          if (inside) p.slowUntil = gt + 150;
+        } else {
+          h.g.fillStyle(h.color, 0.38 * fade);
+          h.g.fillCircle(h.x, h.y, h.r);
+          h.g.lineStyle(1, h.color, 0.8 * fade);
+          h.g.strokeCircle(h.x, h.y, h.r);
+          if (inside) p.hurt(gt, 1);
+        }
       }
     }
     this.hazards = this.hazards.filter((h) => !h.done);
@@ -732,6 +756,8 @@ export class GameScene extends Phaser.Scene {
     else if (id === 'melanoma') e = new MelanomaBoss(this, x, y, room);
     else if (id === 'giardiaboss') e = new GiardiaBoss(this, x, y, room);
     else if (id === 'cdiff') e = new CDiffBoss(this, x, y, room);
+    else if (id === 'rabies') e = new RabiesBoss(this, x, y, room);
+    else if (id === 'glioblastoma') e = new GlioblastomaBoss(this, x, y, room);
     else e = new Enemy(this, x, y, id, room, opts);
     if (CODEX_PATHOGENS.includes(id) && Save.discover(id)) {
       this.events.emit('discover', id);
@@ -844,15 +870,15 @@ export class GameScene extends Phaser.Scene {
           prev = this.spawnEnemy(id, pt.x + dirX * i * 6, pt.y, room, { leader: prev });
         }
       }, room);
-    } else if (id === 'ecoli') {
+    } else if (id === 'ecoli' || id === 'meningo') {
       for (let i = 0; i < 2; i++) {
         const x = pt.x + (i ? 8 : -8);
         this.telegraph(x, pt.y, () => this.spawnEnemy(id, x, pt.y, room), room);
       }
-    } else if (id === 'hsv1' || id === 'rotavirus') {
-      this.ensureHostCells(room, 4);
+    } else if (id === 'hsv1' || id === 'rotavirus' || id === 'toxo') {
+      this.ensureHostCells(room, id === 'toxo' ? 3 : 4);
       for (let i = 0; i < def.group; i++) {
-        const x = pt.x + (i - 1) * 8;
+        const x = pt.x + (i - (def.group - 1) / 2) * 8;
         this.telegraph(x, pt.y, () => this.spawnEnemy(id, x, pt.y, room), room);
       }
     } else {
@@ -1014,7 +1040,9 @@ export class GameScene extends Phaser.Scene {
 
   spawnWave(room) {
     room.waveIndex += 1;
-    let budget = 4 + Math.round(this.floorIndex * 1.5) + Math.min(room.depth, 3) + (room.waveIndex - 1);
+    // presupuesto de la oleada: crece con el piso, con un techo suave a partir de la zona 3
+    const fl = this.floorIndex;
+    let budget = 4 + Math.round(Math.min(fl, 5) * 1.5 + Math.max(0, fl - 5) * 0.6) + Math.min(room.depth, 3) + (room.waveIndex - 1);
     let guard = 0;
     while (budget > 0 && guard++ < 20) {
       const id = this.pickSpecies();
@@ -1573,7 +1601,7 @@ export class GameScene extends Phaser.Scene {
     const unlocked = lockedBefore.filter((id) => isUnlocked(id));
     // citocinas para la médula ósea: también se ganan al perder
     const totalKills = Object.values(this.run.kills).reduce((a, b) => a + b, 0);
-    const bossKills = ['mrsa', 'melanoma', 'giardiaboss', 'cdiff'].reduce((a, id) => a + (this.run.kills[id] || 0), 0);
+    const bossKills = BOSS_IDS.reduce((a, id) => a + (this.run.kills[id] || 0), 0);
     const floorsDone = won ? TOTAL_FLOORS : Math.max(0, this.run.floor);
     const citos = totalKills + 14 * floorsDone + 40 * bossKills;
     Save.addCitos(citos);
@@ -1592,8 +1620,8 @@ export class GameScene extends Phaser.Scene {
     const f = this.floor;
     for (const r of f.rooms) {
       const node = r.type === 'shop';
-      // médula: marcos 12-17; ganglio linfático: folículos, vénulas y fibras (18-20)
-      const base = this.isHub ? 12 : this.zone * 6;
+      // zonas: 6 marcos cada una (0-17); médula: 18-23; ganglio linfático: folículos, vénulas y fibras (24-26)
+      const base = this.isHub ? 18 : this.zone * 6;
       // el ganglio es otro tejido: un velo azulado de linfocitos sobre el suelo
       if (node) this.add.rectangle((r.x + 1) * TILE, (r.y + 1) * TILE, (r.w - 2) * TILE, (r.h - 2) * TILE, 0x4b62a3, 0.14).setOrigin(0).setDepth(0.5);
       const n = Math.floor((r.w * r.h) / (node ? 22 : 40));
@@ -1601,7 +1629,7 @@ export class GameScene extends Phaser.Scene {
         const tx = Phaser.Math.Between(r.x + 2, r.x + r.w - 3);
         const ty = Phaser.Math.Between(r.y + 2, r.y + r.h - 3);
         if (!f.isFloor(tx, ty)) continue;
-        const frame = node ? 18 + Phaser.Math.Between(0, 2) : base + Phaser.Math.Between(0, 5);
+        const frame = node ? 24 + Phaser.Math.Between(0, 2) : base + Phaser.Math.Between(0, 5);
         this.add
           .image((tx + 0.5) * TILE, (ty + 0.5) * TILE, 'decor', frame)
           .setDepth(1)
