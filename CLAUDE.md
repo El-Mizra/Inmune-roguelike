@@ -54,7 +54,13 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
 
 ## Estado actual
 
-- **Células jugables:** neutrófilo (proyectiles + NET), macrófago (cuerpo a cuerpo de barrido amplio con empuje; fagocitar devuelve membrana; + activación M1), célula NK (perforina + sinapsis; detecta al melanoma camuflado), linfocito T CD8 (granzimas, aprende durante la partida y tiene expansión clonal con aliados) y linfocito B (anticuerpos que opsonizan (+30% de daño recibido) y neutralizan virus; ráfaga de célula plasmática).
+- **Células jugables** (cada una con un ataque y una habilidad propios):
+  - Neutrófilo: gránulos + NET (red de ADN en pixel art, `makeNetTexture`).
+  - Macrófago: zarpazo de barrido amplio con empuje (media luna `makeSwipeTexture`); fagocitar devuelve membrana; activación M1.
+  - Célula NK: perforina a quemarropa (`pellets: 3`, poco alcance) + sinapsis; detecta al melanoma camuflado.
+  - Linfocito T CD8: granzimas que persiguen (`homing`) y se enfocan (+12% por golpe seguido al mismo objetivo, `focus`); aprende durante la partida y tiene expansión clonal.
+  - Linfocito B: anticuerpos que opsonizan (+30% de daño recibido), neutralizan virus y suman marcas de complemento (`complement: 4` → MAC, `addComplement`); ráfaga de célula plasmática.
+  - Eosinófilo: gránulos de MBP con daño en área (`splash`) y +60% contra parásitos (`bonus.protozoan`); bomba de ECP lanzada en arco que deja un charco (`throwEcp`, `ecpBlast`, `updatePools`).
 - **Zonas** (`src/data/zones.js`; 3 pisos por zona, 9 en total; la partida las recorre en orden; `floorLabel()` da "2-1"; `BOSS_IDS` reúne todos los jefes):
   - **Zona 1, la piel:** S. aureus, S. pyogenes, P. aeruginosa, Candida y HSV-1. Jefes: MRSA y melanoma.
   - **Zona 2, el intestino** (tileset `tiles_gut`, anfitriones `entero`): Salmonella (se esconde en células), E. coli O157:H7 (charcos de toxina Shiga con `spawnHazard`), rotavirus (infecta como el herpes) y Giardia (se adhiere y se blinda). Jefes: Giardia gigante (embiste, se adhiere y dispara en anillo, se divide) y C. difficile (toxinas, nubes y espora invulnerable).
@@ -63,13 +69,23 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
   - **Jefes:** solo en el último piso de cada zona (`isBossFloor`), elegido al azar entre `ZONES[z].bosses` con la semilla de la partida (`bossFor`). Los demás pisos acaban en una sala de salida con portal (`spawnPortal`). `FLOOR_BOSSES` ya no se usa.
   - **3 pisos por zona** (`FLOORS_PER_ZONE`), cortos: 3-4 salas de combate con 2 oleadas cada una, más mejora, tienda y salida o jefe. Las partidas guardadas llevan `run.v = 2`; las de la estructura anterior se descartan.
   - Para añadir una zona: entrada en `ZONES`, tileset y decoración en `sprites.js` (decoración: 6 marcos por zona en `decor`, marcos `zona*6`; hay que mover los de la médula y el ganglio, que van detrás), 3 entradas en `FLOOR_POOLS`, sus jefes en `ZONES[z].bosses` y sus pistas `explore_<id>` y `boss_<id>` en `TRACKS` (`sfx.js`).
-- **Sistemas:** 19 mejoras, enciclopedia y memoria inmunológica entre partidas.
+- **Sistemas:** 27 mejoras (6 de ellas épicas propias de cada célula), 7 sinergias, enciclopedia y memoria inmunológica entre partidas.
 - **Desbloqueo de células** (`unlock` en `cells.js`, `isUnlocked()`):
   - Neutrófilo: libre desde el principio.
   - Macrófago: completar 1 partida.
   - NK: eliminar 15 viriones de herpes o células infectadas.
   - T CD8: vencer a cualquier jefe.
   - B: memoria inmunológica nivel 1 contra 2 especies.
+  - Eosinófilo: eliminar 20 parásitos (Giardia, Toxoplasma o Naegleria).
+- **Esquiva (migración ameboide)** para todas las células: Shift o el botón de flechas táctil. Gasta ATP (`dodgeCost`), frames de invulnerabilidad (`Player.dodge`, `dodging`); los proyectiles la atraviesan y una esquiva justa devuelve ATP (`onPerfectDodge`). Paso propio en el tutorial y consejo `tip_dodge`.
+- **Mejoras con rareza y sinergias** (`upgrades.js`): común, rara y épica (`rarity`, `RARITY_WEIGHT`, sorteo ponderado en `rollUpgrades`); cada célula tiene una épica propia (`cell`); 7 sinergias (`SYNERGIES`, se aplican en `buildStats` y se anuncian con `announceSynergy`). Las cartas muestran la rareza, "Mejora propia" y "★ Sinergia".
+- **Efectos en pixel art** (`src/gfx/skillfx.js`): anillos nítidos que cambian de textura en cada radio (`ringBurst`, `makePixelRing`) en lugar de círculos vectoriales; NET, zarpazo y estelas. `src/gfx/hud.js`: joystick, botones táctiles (normal y pulsado), iconos de habilidades `sk_<id>` y el logo (`makeLogo`).
+- **Médula ósea ampliada** (`setupHub`, sala de 23×15):
+  - Cápsulas (`setupPods`, sprites `pod`/`pod_front` en `src/gfx/hubprops.js`): entrar en una cambia de célula (`swapCell` reinicia la escena con una partida nueva de esa célula). Las bloqueadas muestran qué falta.
+  - Diana de práctica (`setupPractice`): un estafilococo que no muere (`Enemy.practice`) y muestra el daño por segundo.
+  - Célula de memoria (`memcell`): abre la enciclopedia (`openCodex`, `Codex` con `from: 'Game'`).
+  - Termómetro (`thermo`): elige la dificultad **Sepsis** (`ShopScene` con `vendor: 'sepsis'`).
+- **Dificultad Sepsis 1-10** (`src/data/sepsis.js`): se desbloquea al ganar (`Save.sepsisMax`; ganar en N abre N+1). Cada nivel suma una regla con base real (bacteriemia, fiebre, toxemia, hipotensión, inmunoparálisis, choque séptico...) que se acumula en `sepsisMods` y se aplica en `hpMult`, `spawnWave`, `fireEnemyBullet`, `Enemy.speedNow`, `buildStats` y las proteínas. Da +15% de citocinas por nivel. Se guarda en `run.sepsis` y se ve en el HUD y en los resultados.
 - **Modo de pruebas** (escondido: 5 toques en la versión del menú lo muestran en Ajustes; `settings.devUnlocked`. Si ya estaba activado sigue a la vista): desbloquea todas las células y añade un botón 🧪 (o la tecla T) en la partida. `DebugScene` ofrece invencible, daño x10, ATP infinito, velocidad del juego y de movimiento, curar, eliminar la sala, ir al jefe, siguiente piso y añadir cualquier mejora. Los trucos viven en `run.cheats`.
 - **Accesibilidad para todo público:**
   - Nombres sencillos de patógenos por defecto (`simpleName` en `enemies.js`; usa `N(def)` de `i18n.js` para mostrarlos). En Ajustes → Nombres se cambia a científicos.
@@ -84,10 +100,11 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
 - **Médula ósea y tiendas** (`src/data/shop.js`, `ShopScene`):
   - Cada partida empieza en la médula ósea (`run.floor = -1`, `generateHub`, `setupHub`), con un portal a la infección. Tiene su propio tileset (`tiles_marrow`: hueso trabecular y médula roja) y decoración (marcos 18-23 de `decor`). No se guarda la partida ahí y salir no cuenta como partida.
   - **Citocinas** (`Save.citos`): moneda entre partidas que se gana al terminar (eliminados + 20 por piso + 40 por jefe). La **célula madre** vende mejoras permanentes (`MARROW_ITEMS`, `Save.metaLevel`, aplicadas en `buildStats`/`newRun`) y la **célula dendrítica** vende vacunas (`Save.vaccinate`: memoria nivel 1).
-  - **Proteínas** (`run.proteins`): moneda dentro de la partida que sueltan los enemigos. Cada piso tiene una sala `shop` (ganglio linfático, con velo azulado, folículos, vénulas y fibras reticulares (marcos 24-26 de `decor`) y linfocitos paseando (`nodeLymphocytes`)) con consumibles, una molécula al azar y **acompañantes** (`HELPERS`, máximo 2, en `run.helpers`, lógica en `updateHelpers`): plaqueta, célula dendrítica, complemento (órbitas) y mastocito.
+  - **Proteínas** (`run.proteins`): moneda dentro de la partida que sueltan los enemigos.
+  - **Cápsula del ganglio** (`decorateNodeCapsules` en `GameScene`, `drawNodeCapsule` y `CAPSULE_TINT` en `tiles.js`): los muros de la sala del ganglio se tiñen (tinte por baldosa, solo en WebGL) y se apagan poco a poco en los muros vecinos; encima van fibras de colágeno y vasos linfáticos aferentes con válvulas. En el suelo, el seno subcapsular es una franja clara junto a los muros y el tejido azul se mezcla con tramado en las entradas. Cada piso tiene una sala `shop` (ganglio linfático, con velo azulado, folículos, vénulas y fibras reticulares (marcos 24-26 de `decor`) y linfocitos paseando (`nodeLymphocytes`)) con consumibles, una molécula al azar y **acompañantes** (`HELPERS`, máximo 2, en `run.helpers`, lógica en `updateHelpers`): plaqueta, célula dendrítica, complemento (órbitas) y mastocito.
   - Vendedores con `spawnVendor`; la tienda se reabre al alejarse y volver.
 - **Guardado:** la partida se guarda al empezar cada piso (`Save.saveRun`) y se retoma desde el menú con "Continuar".
-- **19 mejoras**, incluida *Degranulación masiva* (disparo triple; `stats.multishot`). Las de v0.8 tienen mecánica propia: *H₂O₂* (quemadura, `stats.burn`, `Enemy.ignite`), *C5a* (impulso al eliminar, `stats.killRush`, `Player.rushMult`), *Inflamasoma NLRP3* (onda al eliminar, `stats.pyro`, `onKillEffects`) y *Tormenta de citocinas* (+50% daño, −1 integridad).
+- **Mejoras destacadas:** *Degranulación masiva* (disparo triple; `stats.multishot`). Las de v0.8 tienen mecánica propia: *H₂O₂* (quemadura, `stats.burn`, `Enemy.ignite`), *C5a* (impulso al eliminar, `stats.killRush`, `Player.rushMult`), *Inflamasoma NLRP3* (onda al eliminar, `stats.pyro`, `onKillEffects`) y *Tormenta de citocinas* (+50% daño, −1 integridad).
 - **Economía y dificultad:** la molécula al azar del ganglio sube de precio con cada compra (`moleculeCost`, `run.molBought`). La vida de los jefes crece +4,5% por mejora (máx. +60%).
 - **Sensación de golpe:** hit-stop (`hitStop`) al recibir daño y al vencer a un jefe, empuje leve y aplastado del enemigo al recibir un disparo, estela y destello de los proyectiles propios, números de daño enteros (daño ×10). Flechas en el borde hacia los enemigos fuera de cámara (`drawOffscreen`). En táctil, la cámara se desplaza hacia el centro de la sala durante el combate (`updateCameraLead`).
 - **Resultados:** quién te venció (`Player.lastHitBy`, a partir del `src` de balas, contacto y charcos) con un dato real, la build con iconos, récord personal (`Save.best`, también en el menú) y botón Compartir (`navigator.share` o copiar). Al vencer al jefe de una zona sale "¡Zona superada!" con fanfarria (`Sfx.victory`).
@@ -117,13 +134,11 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
 
 La hoja de ruta completa está en `docs/ROADMAP.md`.
 
-Pendientes del panel de críticos (v0.8):
-1. Esquiva para todas las células ("migración ameboide") que gaste ATP: un verbo más y una decisión con el ATP.
-2. Ataque principal propio por célula (hoy neutrófilo, NK, T y B disparan parecido).
-3. Salas de varios tamaños, eventos y salas de riesgo y recompensa (hoy 21×15 y 5 plantillas).
-4. Dificultad tras ganar ("Sepsis 1-10"), partida diaria con semilla fija y más mejoras con rarezas y sinergias.
+Pendientes:
+1. Salas de varios tamaños, eventos y salas de riesgo y recompensa (hoy 21×15 y 5 plantillas).
+2. Partida diaria con semilla fija (la semilla solo fija los mapas; las mejoras usan `Math.random`).
+3. Más mejoras raras y épicas, y más sinergias.
 
 Contenido:
-1. Eosinófilo (parásitos, zona intestino).
-2. Microglía (célula del cerebro) y jefe secreto lupus (autoinmunidad).
-3. Empaquetado con Capacitor para Android.
+1. Microglía (célula del cerebro) y jefe secreto lupus (autoinmunidad).
+2. Empaquetado con Capacitor para Android.

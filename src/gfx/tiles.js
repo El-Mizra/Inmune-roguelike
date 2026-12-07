@@ -44,7 +44,11 @@ export const TILESETS = {
 };
 
 // Ganglio linfático (sala de tienda): tejido linfoide azulado con folículos
-export const NODE_PAL = { floor: '#222a48', stainD: '#1a2038', follicle: '#2e3c6e', follicleL: '#3c4e88', dot: '#8aa0d8', capsule: '#8a7a68' };
+export const NODE_PAL = { floor: '#222a48', stainD: '#1a2038', follicle: '#2e3c6e', follicleL: '#3c4e88', dot: '#8aa0d8', sinus: '#34437c', capsule: '#8a7a68' };
+
+// Cápsula del ganglio: los muros de su sala se tiñen (tinte de la baldosa, que
+// conserva su relieve) y se funden poco a poco con los de la zona.
+export const CAPSULE_TINT = { skin: 0xc0bcf4, gut: 0xc8c0f0, brain: 0xf4c8e4, marrow: 0xc8c4f0 };
 
 // Índices del mapa visual
 const TOP0 = 1; // 24 combinaciones (N, E, O, estado del sur) × 2 variantes
@@ -420,6 +424,7 @@ export function drawFloorStains(scene, key, floor, style, seed, nodeRooms = []) 
   const NF = hexToRgb(NODE_PAL.follicle);
   const NFL = hexToRgb(NODE_PAL.follicleL);
   const ND = hexToRgb(NODE_PAL.dot);
+  const NSIN = hexToRgb(NODE_PAL.sinus);
   // folículos de cada ganglio: círculos claros (centros germinales)
   const follicles = nodeRect.map(([x0, y0, x1, y1]) => {
     const R = rng(seed + x0 * 7 + y0);
@@ -451,11 +456,30 @@ export function drawFloorStains(scene, key, floor, style, seed, nodeRooms = []) 
             let best = 9;
             for (const [fx, fy, fr] of follicles[ni]) best = Math.min(best, Math.hypot(x - fx, y - fy) / fr);
             const nv = noise(x, y, 24, seed + 5) + b * 0.2;
+            // seno subcapsular: franja clara pegada a la cápsula, por donde entra la linfa
+            const r = nodeRect[ni];
+            const edge = Math.min(x - r[0], r[2] - 1 - x, y - r[1], r[3] - 1 - y);
+            const wob = noise(x, y, 9, seed + 7) * 2.2;
+            if (edge + b * 1.6 < 2 + wob) {
+              put(i, hash(x, y >> 1, seed + 3) < 0.05 ? ND : NSIN, 255);
+              continue;
+            }
             if (best + b * 0.25 < 0.7) put(i, NFL, 255);
             else if (best + b * 0.25 < 1) put(i, NF, 255);
             else if (hash(x >> 1, y, seed) < 0.006) put(i, ND, 255);
             else put(i, nv < 0.38 ? NS : NB, 255);
             continue;
+          }
+          // junto a la entrada de un ganglio, el tejido azulado se mezcla con el de
+          // la zona con un tramado (sin corte recto en la puerta)
+          let near = 99;
+          for (const r of nodeRect) near = Math.min(near, Math.max(r[0] - x, 0, x - (r[2] - 1), r[1] - y, 0, y - (r[3] - 1)));
+          if (near < 28) {
+            const f = 1 - near / 28 + (noise(x, y, 10, seed + 9) - 0.5) * 0.5;
+            if (f + b > 0.62) {
+              put(i, noise(x, y, 24, seed + 5) < 0.4 ? NS : NB, 255);
+              continue;
+            }
           }
           const v = noise(x, y, 56, seed) * 0.65 + noise(x, y, 22, seed + 1) * 0.35 + b * 0.14;
           if (v < 0.36) put(i, D, 200);
@@ -471,6 +495,95 @@ export function drawFloorStains(scene, key, floor, style, seed, nodeRooms = []) 
 }
 
 
+
+// Detalles sobre los muros de un ganglio: fibras de colágeno onduladas en la
+// parte superior de la cápsula y vasos linfáticos aferentes que la atraviesan
+// (con válvulas en "V" que apuntan hacia dentro: la linfa entra al ganglio).
+// `vis` es el mapa visual de autotile(). Devuelve dónde colocar la imagen.
+export function drawNodeCapsule(scene, key, vis, room, seed) {
+  const T = 16;
+  const x0 = room.x - 1;
+  const y0 = room.y - 2;
+  const x1 = room.x + room.w;
+  const y1 = room.y + room.h + 1;
+  const W = (x1 - x0 + 1) * T;
+  const H = (y1 - y0 + 1) * T;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const R = rng(seed);
+  const at = (tx, ty) => (vis[ty] && vis[ty][tx]) || 0;
+  const isTop = (i) => i >= TOP0 && i < FACE0;
+  const px = (x, y, c) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, 1, 1);
+  };
+  // la cápsula es el contorno de la sala (con la fila de encima, parte superior del muro norte)
+  const onCapsule = (tx, ty) => tx >= room.x && tx <= room.x + room.w - 1 && ty >= room.y - 1 && ty <= room.y + room.h - 1;
+  for (let ty = y0; ty <= y1; ty++) {
+    for (let tx = x0; tx <= x1; tx++) {
+      if (!onCapsule(tx, ty) || !isTop(at(tx, ty))) continue;
+      const ox = (tx - x0) * T;
+      const oy = (ty - y0) * T;
+      const side = tx === room.x || tx === room.x + room.w - 1;
+      // dos fibras onduladas por baldosa, paralelas a la pared
+      for (const off of [4, 10]) {
+        for (let k = 0; k < T; k++) {
+          const w = Math.round(Math.sin((k + (side ? ty : tx) * T) * 0.45 + off) * 1.1);
+          const a = side ? ox + off + w : ox + k;
+          const b = side ? oy + k : oy + off + w;
+          if ((k + off) % 7 === 0) continue; // fibras cortadas, no líneas perfectas
+          px(a, b, 'rgba(240,236,255,0.42)');
+          px(side ? a + 1 : a, side ? b : b + 1, 'rgba(70,56,110,0.28)');
+        }
+      }
+      // núcleos alargados de fibroblastos, sueltos
+      if (R() < 0.35) {
+        const fx = ox + 3 + Math.floor(R() * 9);
+        const fy = oy + 3 + Math.floor(R() * 9);
+        ctx.fillStyle = 'rgba(90,70,140,0.6)';
+        if (side) ctx.fillRect(fx, fy, 1, 3);
+        else ctx.fillRect(fx, fy, 3, 1);
+      }
+    }
+  }
+  // vasos linfáticos aferentes: atraviesan la parte superior del muro norte o sur
+  const spots = [];
+  for (const ty of [room.y - 1, room.y + room.h - 1]) {
+    for (let tx = room.x + 2; tx <= room.x + room.w - 3; tx++) {
+      // lejos de las puertas: las tres baldosas deben ser muro
+      if (isTop(at(tx - 1, ty)) && isTop(at(tx, ty)) && isTop(at(tx + 1, ty))) spots.push([tx, ty]);
+    }
+  }
+  const n = Math.min(spots.length, 2 + Math.floor(R() * 2));
+  for (let k = 0; k < n; k++) {
+    const [tx, ty] = spots.splice(Math.floor(R() * spots.length), 1)[0];
+    const cx = (tx - x0) * T + 6 + Math.floor(R() * 4);
+    const top = (ty - y0) * T;
+    const north = ty === room.y - 1;
+    // tubo translúcido de 4 px que cruza la baldosa de arriba abajo
+    ctx.fillStyle = 'rgba(40,90,120,0.75)';
+    ctx.fillRect(cx - 2, top, 1, T);
+    ctx.fillRect(cx + 3, top, 1, T);
+    ctx.fillStyle = 'rgba(150,215,235,0.6)';
+    ctx.fillRect(cx - 1, top, 4, T);
+    ctx.fillStyle = 'rgba(230,250,255,0.7)';
+    ctx.fillRect(cx - 1, top, 1, T);
+    // válvulas: la punta de la "V" señala hacia la sala
+    for (let v = 3; v < T - 2; v += 5) {
+      const y = top + v;
+      const dir = north ? 1 : -1;
+      ctx.fillStyle = 'rgba(240,252,255,0.9)';
+      ctx.fillRect(cx - 1, y, 1, 1);
+      ctx.fillRect(cx + 2, y, 1, 1);
+      ctx.fillRect(cx, y + dir, 2, 1);
+    }
+  }
+  if (scene.textures.exists(key)) scene.textures.remove(key);
+  scene.textures.addCanvas(key, canvas);
+  return { key, x: x0 * T, y: y0 * T };
+}
 
 // Fondo de los menús: tejido de la dermis oscurecido que se repite sin costuras
 // (ruido periódico con tramado Bayer y motas sueltas).

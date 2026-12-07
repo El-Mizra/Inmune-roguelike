@@ -523,10 +523,26 @@ function drawHeal(p, f) {
 }
 
 function drawSpawn(p, f) {
-  const r = 3 + f * 1.4;
-  for (let a = 0; a < Math.PI * 2; a += 0.15) {
-    p.set(7 + Math.cos(a) * r, 7 + Math.sin(a) * r, f % 2 ? '#ffd166' : '#ff6b8b');
+  // anillo que se cierra (algo está llegando) con esquinas de mira fijas
+  const r = 6.6 - f * 1.3;
+  for (let a = 0; a < Math.PI * 2; a += 0.12) {
+    const x = 8 + Math.cos(a) * r;
+    const y = 8 + Math.sin(a) * r;
+    p.set(x, y, '#ff6b8b');
   }
+  for (let a = 0; a < Math.PI * 2; a += 0.2) p.set(8 + Math.cos(a) * (r - 1), 8 + Math.sin(a) * (r - 1), '#ffd0dc90');
+  for (const [sx, sy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    const x = sx ? 15 : 0;
+    const y = sy ? 15 : 0;
+    const dx = sx ? -1 : 1;
+    const dy = sy ? -1 : 1;
+    const c = f % 2 ? '#ffd166' : '#ff8aa4';
+    p.set(x, y, c);
+    p.set(x + dx, y, c);
+    p.set(x, y + dy, c);
+  }
+  if (f % 2) p.rect(7, 7, 2, 2, '#ffd166');
+  else p.set(8, 8, '#ff6b8b');
 }
 
 // Puertas que cierran la sala, una por zona (cuadro = zona × 2 + animación):
@@ -778,6 +794,77 @@ function drawVignette(scene) {
   scene.textures.addCanvas('vignette', c);
 }
 
+// Célula madre hematopoyética: núcleo enorme y claro (eucromatina) con un
+// nucléolo marcado, poco citoplasma y destellos de colores (puede convertirse
+// en cualquier célula de la sangre).
+function drawStemCell(p, f) {
+  p.blob(12, 12.5, 9 + (f ? 0.3 : 0), ['#8a6488', '#bc98c0', '#e4d0ea', '#fff6ff'], wob(f * 0.7, 0.035, 5));
+  p.blob(11.6, 12.6, 6.2, ['#4a3a8a', '#6858aa', '#8e80cc', '#b8b0e8']);
+  // cromatina suelta y nucléolo
+  const R = rng(17);
+  for (let i = 0; i < 7; i++) {
+    const a = R() * Math.PI * 2;
+    const d = 1.5 + R() * 3.6;
+    p.set(11.6 + Math.cos(a) * d, 12.6 + Math.sin(a) * d, '#3a2c70');
+  }
+  p.disc(13, 11.5, 1.4, '#2a1e58');
+  p.set(12, 10, '#d8d0ff');
+  p.rim('#fff4ff');
+  p.outline(PAL.outline);
+  // destellos iridiscentes: cambian de sitio entre cuadros
+  const glints = f ? [[5, 7, '#8ee0e0'], [19, 9, '#ffe46b'], [17, 19, '#ff9ad0']] : [[6, 16, '#ff9ad0'], [18, 6, '#8ee0e0'], [20, 15, '#ffe46b']];
+  for (const [x, y, c] of glints) {
+    p.set(x, y, c);
+    p.set(x - 1, y, `${c}80`);
+    p.set(x + 1, y, `${c}80`);
+    p.set(x, y - 1, `${c}80`);
+    p.set(x, y + 1, `${c}80`);
+  }
+}
+
+// Célula dendrítica: cuerpo con núcleo arriñonado y dendritas largas que se
+// afinan y se ramifican; en ellas lleva trocitos de microbio (antígenos) que
+// presenta a los linfocitos. k escala el dibujo (acompañante pequeño).
+function drawDendritic(p, f, cx, cy, k) {
+  const arms = 7;
+  const pal = ['#8a6040', '#c09068', '#e8c898', '#fff0d0'];
+  for (let i = 0; i < arms; i++) {
+    const a = (i / arms) * Math.PI * 2 + 0.3 + (f ? 0.07 : -0.03) * (i % 2 ? 1 : -1);
+    const len = (i % 2 ? 10.5 : 9) * k + 1.5;
+    const steps = Math.ceil(len * 2);
+    for (let s2 = 0; s2 <= steps; s2++) {
+      const t = s2 / steps;
+      // la dendrita ondula un poco y se afina hacia la punta
+      const bend = Math.sin(t * 3 + i) * 0.9 * k;
+      const x = cx + Math.cos(a) * len * t - Math.sin(a) * bend;
+      const y = cy + Math.sin(a) * len * t + Math.cos(a) * bend;
+      const r = Math.max(0.5, (2.2 - 1.7 * t) * Math.max(0.6, k));
+      p.disc(x, y, r, t < 0.5 ? pal[1] : pal[2]);
+    }
+    // punta ramificada
+    if (k > 0.6) {
+      const tx = cx + Math.cos(a) * len;
+      const ty = cy + Math.sin(a) * len;
+      p.line(Math.round(tx), Math.round(ty), Math.round(tx + Math.cos(a + 0.7) * 2.4), Math.round(ty + Math.sin(a + 0.7) * 2.4), pal[2]);
+      p.line(Math.round(tx), Math.round(ty), Math.round(tx + Math.cos(a - 0.7) * 2.4), Math.round(ty + Math.sin(a - 0.7) * 2.4), pal[2]);
+    }
+  }
+  p.blob(cx, cy, 5.6 * Math.max(0.55, k), pal);
+  // núcleo arriñonado
+  const nr = 2.6 * Math.max(0.6, k);
+  p.blob(cx + 0.4, cy + 0.6, nr, ['#3e2038', '#5a2e50', '#7a4468']);
+  p.set(Math.round(cx + 0.4 + nr * 0.6), Math.round(cy + 0.2), pal[1]);
+  // antígenos presentados (MHC con péptido) en las dendritas
+  if (k > 0.6) {
+    const dots = f ? [[0, 6], [2, 8], [4, 5]] : [[1, 7], [3, 6], [5, 8]];
+    for (const [i, d] of dots) {
+      const a = (i / arms) * Math.PI * 2 + 0.3;
+      p.set(Math.round(cx + Math.cos(a) * d), Math.round(cy + Math.sin(a) * d), i % 2 ? '#8ee08e' : '#ffd166');
+    }
+  }
+  p.outline(PAL.outline);
+}
+
 export function generateTextures(scene) {
   generateUpgradeIcons(scene);
   generateHudTextures(scene);
@@ -861,38 +948,15 @@ export function generateTextures(scene) {
     p.outline(PAL.outline);
   });
   // vendedores: célula madre (médula ósea) y célula dendrítica (vacunas / ganglio)
-  makeTexture(scene, 'stemcell', 22, 22, 2, (p, f) => {
-    p.blob(11, 11, 8.5 + (f ? 0.4 : 0), ['#7a5a8a', '#a888b8', '#d4bce0', '#f4ecff'], wob(f, 0.04, 5));
-    p.blob(11, 11.5, 5.5, ['#3a2a6a', '#54449a', '#7a6ac0']);
-    p.set(9, 9, '#ffe46b');
-    p.set(14, 13, '#ffe46b');
-    p.outline(PAL.outline);
-  });
-  makeTexture(scene, 'dendritic', 24, 24, 2, (p, f) => {
-    const arms = 7;
-    for (let i = 0; i < arms; i++) {
-      const a = (i / arms) * Math.PI * 2 + (f ? 0.12 : 0);
-      p.line(12, 12, 12 + Math.cos(a) * 11, 12 + Math.sin(a) * 11, '#c9a070');
-      p.line(12 + Math.cos(a), 12 + Math.sin(a), 12 + Math.cos(a) * 10, 12 + Math.sin(a) * 10 + 1, '#e8c898');
-    }
-    p.blob(12, 12, 5.5, ['#9a7048', '#c9a070', '#e8c898', '#fff0d0']);
-    p.disc(12, 12.5, 2.4, '#4e2a44');
-    p.outline(PAL.outline);
-  });
+  makeTexture(scene, 'stemcell', 24, 24, 2, (p, f) => drawStemCell(p, f));
+  makeTexture(scene, 'dendritic', 30, 30, 2, (p, f) => drawDendritic(p, f, 15, 15, 1));
   // acompañantes
   makeTexture(scene, 'h_platelet', 9, 7, 2, (p, f) => {
     p.ellipse(4.5, 3.5, 4 - (f ? 0.3 : 0), 2.6, '#e8b8c8');
     p.speckle('#a86080', 3, rng(5));
     p.outline(PAL.outline);
   });
-  makeTexture(scene, 'h_dendritic', 12, 12, 2, (p, f) => {
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + (f ? 0.2 : 0);
-      p.line(6, 6, 6 + Math.cos(a) * 5.5, 6 + Math.sin(a) * 5.5, '#e8c898');
-    }
-    p.disc(6, 6, 2.6, '#c9a070');
-    p.outline(PAL.outline);
-  });
+  makeTexture(scene, 'h_dendritic', 14, 14, 2, (p, f) => drawDendritic(p, f, 7, 7, 0.45));
   makeTexture(scene, 'h_orb', 7, 7, 1, orb(['#8a6a10', '#d0a830', '#ffe46b', '#ffffff'], 2.6, 7));
   makeTexture(scene, 'h_mast', 11, 11, 2, (p, f) => {
     p.blob(5.5, 5.5, 4.4 + (f ? 0.3 : 0), ['#5a3a7a', '#7a4a8a', '#a070b8', '#d0a8e8']);
@@ -900,7 +964,7 @@ export function generateTextures(scene) {
     p.outline(PAL.outline);
   });
   makeTexture(scene, 'heal', 9, 9, 2, drawHeal);
-  makeTexture(scene, 'spawn', 14, 14, 4, drawSpawn);
+  makeTexture(scene, 'spawn', 16, 16, 4, drawSpawn);
   makeTexture(scene, 'door', 16, 16, 8, drawDoor);
   makeTexture(scene, 'portal', 24, 24, 6, drawPortal);
   makeTexture(scene, 'glow', 32, 32, 1, drawGlow);

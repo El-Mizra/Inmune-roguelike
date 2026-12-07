@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { generateFloor, generateHub, TILE } from '../systems/dungeon.js';
-import { autotile, drawFloorStains, VIS_SOLID_MAX, TILESETS } from '../gfx/tiles.js';
+import { autotile, drawFloorStains, drawNodeCapsule, VIS_SOLID_MAX, TILESETS, CAPSULE_TINT } from '../gfx/tiles.js';
 import { DOOR_FRAME } from '../gfx/sprites.js';
 import { BIG_DECOR } from '../gfx/decor.js';
 import { makeHazardTexture } from '../gfx/fx.js';
@@ -152,10 +152,12 @@ export class GameScene extends Phaser.Scene {
     // --- mapa ---
     // el mapa visual sale del lógico con autotile (muros de dos alturas, bordes)
     this.tileStyle = this.isHub ? 'marrow' : this.zoneDef.id;
-    const map = this.make.tilemap({ data: autotile(this.floor.tiles), tileWidth: TILE, tileHeight: TILE });
+    const vis = autotile(this.floor.tiles);
+    const map = this.make.tilemap({ data: vis, tileWidth: TILE, tileHeight: TILE });
     const ts = map.addTilesetImage('tiles', `tiles_${this.tileStyle}`, TILE, TILE, 1, 2);
     this.layer = map.createLayer(0, ts, 0, 0);
     this.layer.setCollisionBetween(0, VIS_SOLID_MAX);
+    if (!this.isHub) this.decorateNodeCapsules(vis);
     // manchas grandes de tejido sobre el suelo (y el tejido azulado de los ganglios)
     const stains = drawFloorStains(this, 'floor_stains', this.floor, this.tileStyle, this.run.seed + this.floorIndex * 31, this.floor.rooms.filter((r) => r.type === 'shop'));
     this.add.image(stains.x, stains.y, stains.key).setOrigin(0).setDepth(0.2);
@@ -1588,6 +1590,38 @@ export class GameScene extends Phaser.Scene {
       this.spawnPortal(x, y);
       this.spawnVesicle(x, y + 40);
     });
+  }
+
+  // ------------------------------------------------------------------
+  // Cápsula del ganglio linfático: el ganglio está envuelto en una cápsula de
+  // tejido conectivo (colágeno) que atraviesan los vasos linfáticos aferentes.
+  // Sus muros se tiñen de lavanda y el tinte se apaga poco a poco en los muros
+  // vecinos, para que la separación se note sin un corte artificial.
+  decorateNodeCapsules(vis) {
+    const tint = CAPSULE_TINT[this.tileStyle] || CAPSULE_TINT.skin;
+    const mix = (w) => {
+      const ch = (sh) => Math.round(255 + (((tint >> sh) & 255) - 255) * w);
+      return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+    };
+    for (const r of this.floor.rooms.filter((rm) => rm.type === 'shop')) {
+      const x0 = r.x;
+      const x1 = r.x + r.w - 1;
+      const y0 = r.y - 1;
+      const y1 = r.y + r.h;
+      for (let ty = y0 - 3; ty <= y1 + 3; ty++) {
+        for (let tx = x0 - 3; tx <= x1 + 3; tx++) {
+          const tile = this.layer.getTileAt(tx, ty);
+          if (!tile || tile.index < 1 || tile.index > VIS_SOLID_MAX) continue;
+          const d = Math.max(x0 - tx, 0, tx - x1, y0 - ty, 0, ty - y1);
+          // borde irregular: cada baldosa se apaga a un ritmo un poco distinto
+          const h = ((((tx * 73856093) ^ (ty * 19349663)) >>> 0) % 1000) / 1000;
+          const w = d === 0 ? 1 : Phaser.Math.Clamp(1 - (d - 0.4 + h * 0.7) / 2.4, 0, 1);
+          if (w > 0) tile.tint = mix(w);
+        }
+      }
+      const cap = drawNodeCapsule(this, `node_capsule_${r.id}`, vis, r, this.run.seed + r.id * 13);
+      this.add.image(cap.x, cap.y, cap.key).setOrigin(0).setDepth(0.15);
+    }
   }
 
   // ------------------------------------------------------------------

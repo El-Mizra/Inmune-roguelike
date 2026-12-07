@@ -11,7 +11,7 @@ Objetivo: un juego estilo *Soul Knight* que se juegue igual de bien en **celular
 ## Fase 2. Contenido para runs de 15 a 20 minutos
 - [x] **Zona 2, el intestino:** *Salmonella*, *E. coli* O157:H7, rotavirus y *Giardia*; jefes Giardia gigante y *C. difficile*.
 - [x] **Zona 3, el sistema nervioso:** meningococo (cápsula), *Cryptococcus* (nubes que frenan, célula titán), *Toxoplasma* (se desliza e invade neuronas) y *Naegleria fowleri* (ameba y forma flagelada), más herpes (encefalitis); jefes **rabia** (embestidas, axones, saliva, viriones) y **glioblastoma** (infiltración, empalizada, TGF-β, células satélite).
-- [ ] **Eosinófilo** como célula nueva (parásitos: *Giardia*, *Toxoplasma*, helmintos).
+- [x] **Eosinófilo** como célula nueva (v0.9): gránulos de MBP con área y bomba de ECP; +60% contra parásitos.
 - [ ] **Microglía** como célula nueva (la célula inmune residente del cerebro).
 - [ ] **Zona del pulmón:** *S. pneumoniae*, influenza y *Aspergillus*; como jefes, tuberculosis (granuloma) y cáncer de pulmón. Mecánica de zona: el moco ralentiza.
 - [ ] **Zona 4, la sangre:** el flujo arrastra; sepsis y leucemia.
@@ -28,8 +28,11 @@ Objetivo: un juego estilo *Soul Knight* que se juegue igual de bien en **celular
 - [x] Iconos de mejoras en las cartas y en la pausa; HUD con valores numéricos.
 - [x] Sprites con más detalle (v0.7): bacilos con sombreado cilíndrico (`Painter.rod`), flagelos ondulados (`Painter.flagellum`), cápsulas translúcidas y patógenos del intestino rehechos.
 - [x] Movimiento de las células un 18% más rápido (`MOVE_PACE` en `Player.js`).
-- [ ] Sinergias entre mejoras (combinaciones que se potencian), muy valoradas en los roguelikes actuales.
-- [ ] Sala inicial con las células para elegir caminando (como un "vestíbulo"), en lugar del menú.
+- [x] Sinergias entre mejoras (v0.9): 7 combinaciones, rarezas común/rara/épica y una épica propia por célula.
+- [x] Esquiva con ATP para todas las células y ataque propio por célula (v0.9).
+- [x] Dificultad **Sepsis 1-10** tras ganar (v0.9), con una regla nueva por nivel basada en la sepsis real.
+- [x] Sala inicial (médula ósea) con cápsulas para cambiar de célula caminando, diana de práctica con daño por segundo, enciclopedia y termómetro de dificultad (v0.9).
+- [ ] Partida diaria con semilla fija y tabla de récords del día.
 - [ ] Guardado en la nube (opcional, más adelante).
 
 ## Fase 4. Apps nativas
