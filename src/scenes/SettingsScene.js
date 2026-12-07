@@ -23,7 +23,9 @@ export class SettingsScene extends Phaser.Scene {
     else this.add.rectangle(0, 0, W, H, 0x000000, 0.6).setOrigin(0).setInteractive();
 
     const pw = Math.min(W - 30, 640);
-    const ph = 520;
+    // en PC no hay joystick: en su lugar va la lista de teclas
+    const touch = Save.isTouch;
+    const ph = touch ? 520 : 500;
     const px = W / 2 - pw / 2;
     const py = H / 2 - ph / 2;
     panel(this, px, py, pw, ph);
@@ -68,23 +70,29 @@ export class SettingsScene extends Phaser.Scene {
     });
 
     row(py + 233, t('names'), [['simple', t('names_simple_label')], ['science', t('names_science_label')]], s.names, (v) => Save.setSetting('names', v));
-    button(this, px + pw - 58, py + 278, 96, 36, t('stickAdjust'), () => {
-      Save.setSetting('stickMode', 'fixed');
-      this.scene.start('StickPlace', { from: this.from });
-    }, { size: 8 });
-    row(py + 278, t('stick'), [['float', t('stick_float')], ['fixed', t('stick_fixed')]], s.stickMode, (v) => Save.setSetting('stickMode', v));
-    row(py + 323, t('stickSize'), [['normal', t('size_normal')], ['large', t('size_large')]], s.stickSize, (v) => Save.setSetting('stickSize', v));
+    if (touch) {
+      button(this, px + pw - 58, py + 278, 96, 36, t('stickAdjust'), () => {
+        Save.setSetting('stickMode', 'fixed');
+        this.scene.start('StickPlace', { from: this.from });
+      }, { size: 8 });
+      row(py + 278, t('stick'), [['float', t('stick_float')], ['fixed', t('stick_fixed')]], s.stickMode, (v) => Save.setSetting('stickMode', v));
+      row(py + 323, t('stickSize'), [['normal', t('size_normal')], ['large', t('size_large')]], s.stickSize, (v) => Save.setSetting('stickSize', v));
+    } else {
+      body(this, px + 24, py + 323 - 12, t('keysLbl'), 24, COLORS.text);
+      body(this, px + 210, py + 323 - 14, t('keysHelp'), 20, COLORS.textDim, { wordWrap: { width: pw - 234 } });
+    }
+    const yPlay = py + (touch ? 368 : 278);
     // el modo de pruebas está escondido (5 toques en la versión del menú) para
     // que nadie lo active por accidente; si ya estaba activado, sigue a la vista
     // cámara (sala entera o un paso más cerca) y disparo (automático o mantener):
     // dos interruptores en una fila, como el sonido
-    body(this, px + 24, py + 368 - 12, t('playLbl'), 24, COLORS.text);
+    body(this, px + 24, yPlay - 12, t('playLbl'), 24, COLORS.text);
     [
       ['view', ['close', 'room'], (v) => `${t('camera')}: ${t(`cam_${v}`)}`],
       ['fire', ['hold', 'auto'], (v) => `${t('fireLbl')}: ${t(`fire_${v}`)}`],
     ].forEach(([key, vals, label], i) => {
       const cur = vals.includes(s[key]) ? s[key] : vals[0];
-      button(this, px + 210 + tw / 2 + i * (tw + 8), py + 368, tw, 36, label(cur), () => {
+      button(this, px + 210 + tw / 2 + i * (tw + 8), yPlay, tw, 36, label(cur), () => {
         Save.setSetting(key, vals[(vals.indexOf(cur) + 1) % vals.length]);
         if (key === 'view') Save.setSetting('viewSet', true);
         restart();

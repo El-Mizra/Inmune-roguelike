@@ -66,8 +66,21 @@ export class UIScene extends Phaser.Scene {
     this.protIcon = this.add.image(18, 82, 'protein', 0).setScale(2).setOrigin(0, 0.5);
     this.protText = this.add.text(42, 71, '', { ...num, color: '#a8e08a' });
     this.floorText = this.add.text(0, 0, '', { ...num, color: COLORS.textDim, stroke: '#12060c', strokeThickness: 4 }).setOrigin(1, 0);
-    this.skillText = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '24px', color: COLORS.text });
-    this.dodgeText = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '22px', color: COLORS.textDim });
+    // barra de acciones con teclas (PC): ataque, habilidad y esquiva con su
+    // icono, su recarga y la tecla en una tapita debajo
+    const kimg = (key) => this.add.image(0, 0, key, 0).setScale(2).setVisible(false);
+    this.kb = {
+      atk: kimg('ui_btn_skill'),
+      atkIcon: kimg('ui_cross'),
+      skill: kimg('ui_btn_skill'),
+      skillIcon: kimg('sk_net'),
+      skillCd: kimg('ui_cd_skill'),
+      dodge: kimg('ui_btn_skill'),
+      dodgeIcon: kimg('sk_dodge'),
+      dodgeCd: kimg('ui_cd_skill'),
+    };
+    this.kbG = this.add.graphics().setVisible(false);
+    this.kbLabels = [0, 1, 2].map(() => this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '18px', color: COLORS.text }).setOrigin(0.5).setVisible(false));
     this.bossName = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '22px', color: '#ffd0d0' }).setOrigin(0.5, 1);
     this.bannerTitle = this.add.text(0, 0, '', { fontFamily: FONT_TITLE, fontSize: '16px', color: COLORS.gold, align: 'center', stroke: '#12060c', strokeThickness: 6 }).setOrigin(0.5).setAlpha(0).setDepth(5);
     this.bannerSub = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '26px', color: COLORS.text, align: 'center', stroke: '#12060c', strokeThickness: 5 }).setOrigin(0.5, 0).setAlpha(0).setDepth(5);
@@ -185,8 +198,7 @@ export class UIScene extends Phaser.Scene {
     this.hudKey = null;
     this.miniKey = null;
     this.floorText.setPosition(W - 14, 114);
-    this.skillText.setPosition(16, H - 44);
-    this.dodgeText.setPosition(16, H - 70);
+    this.kbKey = null;
     this.bossName.setPosition(W / 2, H - 46);
     this.bannerTitle.setPosition(W / 2, H * 0.24);
     this.bannerSub.setPosition(W / 2, H * 0.24 + 18);
@@ -415,23 +427,67 @@ export class UIScene extends Phaser.Scene {
     this.floorText.setText((this.gs.isHub ? t('marrow') : `${t('floor')} ${floorLabel(this.gs.floorIndex)}`) + sep);
     this.protIcon.setVisible(!this.gs.isHub);
 
-    // indicador de habilidad (teclado)
+    this.drawKeys();
+  }
+
+  // Barra de acciones del teclado: [mira] [habilidad] [esquiva] abajo a la
+  // izquierda, con la recarga como cuña y la tecla debajo de cada una
+  drawKeys() {
+    const K = this.kb;
+    const on = !this.touchEnabled && this.gameRunning();
+    if (on !== this.kbOn) {
+      this.kbOn = on;
+      for (const o of Object.values(K)) o.setVisible(on);
+      for (const l of this.kbLabels) l.setVisible(on);
+      this.kbG.setVisible(on);
+    }
+    if (!on) return;
+    const p = this.gs.player;
+    const s = p.stats;
     const gt = this.gs.gt;
+    const y = this.H - 64;
+    const xs = [44, 110, 176];
+    const pie = (img, x, frac) => {
+      const f = Math.ceil(Phaser.Math.Clamp(frac, 0, 1) * CD_FRAMES);
+      img.setPosition(x, y).setFrame(f).setVisible(f > 0);
+    };
+    // ataque: la mira (o el zarpazo cuerpo a cuerpo); se hunde al atacar
+    const atkKey = p.cell.weapon.type === 'melee' ? 'sk_claw' : 'ui_cross';
+    if (K.atkIcon.texture.key !== atkKey) K.atkIcon.setTexture(atkKey);
+    const firing = this.gs.mouseFire || this.gs.keys?.J?.isDown;
+    K.atk.setPosition(xs[0], y).setFrame(firing ? 1 : 0).setAlpha(firing ? 0.9 : 0.65);
+    K.atkIcon.setPosition(xs[0], y).setAlpha(firing ? 1 : 0.75);
+    // habilidad: sin ATP suficiente el aro se vuelve ámbar, como en el celular
     const cd = Math.max(0, p.skillReadyAt - gt);
     const ready = cd <= 0 && p.atp >= s.skillCost;
-    if (!this.touchEnabled) {
-      this.skillText.setVisible(true);
-      const key = t('spaceKey');
-      this.skillText.setText(`${key} ${L(p.cell.skill.short)} ${ready ? '' : cd > 0 ? `· ${(cd / 1000).toFixed(1)}s` : `· ${s.skillCost} ATP`}`);
-      this.skillText.setColor(ready ? COLORS.blue : COLORS.textDim);
-      const dReady = p.dodgeReady(gt);
-      this.dodgeText.setVisible(true);
-      this.dodgeText.setText(`${t('shiftKey')} ${t('dodge')}${dReady ? '' : ` · ${s.dodgeCost} ATP`}`);
-      this.dodgeText.setAlpha(dReady ? 1 : 0.6);
-    } else {
-      this.skillText.setVisible(false);
-      this.dodgeText.setVisible(false);
-    }
+    K.skill.setPosition(xs[1], y).setAlpha(ready ? 0.85 : 0.6);
+    if (cd <= 0 && !ready) K.skill.setTint(0xf0b93a);
+    else K.skill.clearTint();
+    const iconKey = `sk_${p.cell.skill.id}`;
+    if (K.skillIcon.texture.key !== iconKey) K.skillIcon.setTexture(iconKey);
+    K.skillIcon.setPosition(xs[1], y).setAlpha(ready ? 1 : 0.45);
+    pie(K.skillCd, xs[1], cd / s.skillCooldown);
+    // esquiva
+    const dReady = p.dodgeReady(gt);
+    const dodging = p.dashKind === 'dodge' && gt < p.dashUntil;
+    K.dodge.setPosition(xs[2], y).setFrame(dodging ? 1 : 0).setAlpha(dReady ? 0.75 : 0.45);
+    K.dodgeIcon.setPosition(xs[2], y).setAlpha(dReady ? 1 : 0.4);
+    pie(K.dodgeCd, xs[2], Math.max(0, p.dodgeReadyAt - gt) / s.dodgeCooldown);
+    // tapitas de las teclas (solo se redibujan al cambiar el idioma o el tamaño)
+    const labels = [`${t('key_click')}/J`, t('key_space'), 'Shift'];
+    const key = labels.join('|') + this.H;
+    if (key === this.kbKey) return;
+    this.kbKey = key;
+    const g = this.kbG.clear();
+    labels.forEach((txt, i) => {
+      const l = this.kbLabels[i].setText(txt).setPosition(xs[i], y + 42);
+      const w = Math.round(l.width + 12);
+      const x0 = Math.round(xs[i] - w / 2);
+      const y0 = Math.round(y + 31);
+      g.fillStyle(0x12060c, 0.8).fillRect(x0, y0, w, 24);
+      g.fillStyle(0x5a3446, 0.9).fillRect(x0 + 2, y0, w - 4, 2);
+      g.fillStyle(0x000000, 0.5).fillRect(x0 + 2, y0 + 22, w - 4, 2);
+    });
   }
 
   drawMinimap() {

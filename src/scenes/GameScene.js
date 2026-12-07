@@ -19,6 +19,24 @@ import { t, lang, N, L } from '../systems/i18n.js';
 import { Sfx, Music } from '../systems/sfx.js';
 import { sepsisMods, sepsisReward, SEPSIS, SEPSIS_MAX } from '../data/sepsis.js';
 
+// Mira del ratón en pixel art (cruz blanca con contorno oscuro, 13×13 a ×2)
+let CURSOR = null;
+function crosshairCursor() {
+  if (CURSOR) return CURSOR;
+  const s = 2;
+  const n = 13;
+  const c = document.createElement('canvas');
+  c.width = c.height = n * s;
+  const g = c.getContext('2d');
+  const parts = [[6, 6, 1, 1], [6, 1, 1, 3], [6, 9, 1, 3], [1, 6, 3, 1], [9, 6, 3, 1]];
+  g.fillStyle = '#12060c';
+  for (const [x, y, w, h] of parts) g.fillRect((x - 1) * s, (y - 1) * s, (w + 2) * s, (h + 2) * s);
+  g.fillStyle = '#ffffff';
+  for (const [x, y, w, h] of parts) g.fillRect(x * s, y * s, w * s, h * s);
+  CURSOR = `url(${c.toDataURL()}) ${6 * s + 1} ${6 * s + 1}, crosshair`;
+  return CURSOR;
+}
+
 const BURST_COLORS = {
   saureus: 0xefc24a,
   spyogenes: 0x8c5fd0,
@@ -233,7 +251,9 @@ export class GameScene extends Phaser.Scene {
       const H = this.scale.height;
       const room = Math.max(1, Math.floor(Math.min(H / (15 * TILE + 8), W / (21 * TILE + 16))));
       cam.setZoom(Save.settings.view === 'close' ? room + 1 : room);
+      this.viewMode = Save.settings.view;
     };
+    this.fitZoom = fitZoom;
     fitZoom();
     this.scale.on('resize', fitZoom);
     this.events.once('shutdown', () => this.scale.off('resize', fitZoom));
@@ -246,7 +266,16 @@ export class GameScene extends Phaser.Scene {
     const preRender = cam.preRender;
     cam.preRender = function () {
       preRender.call(this);
-      this.renderRoundPixels = Number.isInteger(this.zoomX) && Number.isInteger(this.zoomY);
+      const int = Number.isInteger(this.zoomX) && Number.isInteger(this.zoomY);
+      this.renderRoundPixels = int;
+      if (int) {
+        // desplazamiento en píxeles ENTEROS de pantalla: si quedaba a medio
+        // píxel (cámara detenida en el borde de una sala alta), el redondeo de
+        // los vértices abría una rendija negra entre dos filas de baldosas
+        const m = this.matrix;
+        this.scrollX = (m.e - Math.round(m.e - this.scrollX * this.zoomX)) / this.zoomX;
+        this.scrollY = (m.f - Math.round(m.f - this.scrollY * this.zoomY)) / this.zoomY;
+      }
     };
     cam.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
     // seguimiento directo (sin suavizado); `updateCamera` encuadra la sala
@@ -313,6 +342,19 @@ export class GameScene extends Phaser.Scene {
       if (p.wasTouch) return;
       if (!p.leftButtonDown()) this.mouseFire = false;
     });
+    // en PC, el puntero es una mira en pixel art (en los menús vuelve el normal)
+    if (!Save.isTouch) {
+      const aimCursor = () => this.input.setDefaultCursor(crosshairCursor());
+      const plainCursor = () => this.input.setDefaultCursor('default');
+      aimCursor();
+      this.events.on('pause', plainCursor);
+      this.events.on('resume', aimCursor);
+      this.events.once('shutdown', () => {
+        plainCursor();
+        this.events.off('pause', plainCursor);
+        this.events.off('resume', aimCursor);
+      });
+    }
 
     // pausa automática al perder el foco (útil en móvil)
     const onBlur = () => this.openPause();
@@ -346,6 +388,8 @@ export class GameScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const p = this.player;
     if (!p || !p.body) return;
+    // Ajustes → Cámara cambiado desde la pausa: se aplica al volver
+    if (this.viewMode !== Save.settings.view) this.fitZoom();
     const r = this.floor.roomAt(Math.floor(p.x / TILE), Math.floor(p.y / TILE), -1);
     if (r !== this.camRoom) {
       // la primera vez (al aparecer) no hay deslizamiento
@@ -460,9 +504,12 @@ export class GameScene extends Phaser.Scene {
       wantFire = true;
       if (mode !== 'auto' && Controls.touchAimActive) dir = new Phaser.Math.Vector2(Controls.touchAimX, Controls.touchAimY);
     } else {
-      wantFire = this.mouseFire || k.J.isDown;
+      // la tecla J ataca apuntando sola al enemigo más cercano (o hacia donde
+      // miras): así se puede jugar solo con el teclado
+      const kbFire = k.J.isDown && !this.mouseFire;
+      wantFire = this.mouseFire || kbFire;
       const ptr = this.input.activePointer;
-      if (mode !== 'auto' && !ptr.wasTouch) {
+      if (mode !== 'auto' && !ptr.wasTouch && !kbFire) {
         const wp = ptr.positionToCamera(this.cameras.main);
         dir = new Phaser.Math.Vector2(wp.x - p.x, wp.y - p.y);
       }
@@ -476,10 +523,18 @@ export class GameScene extends Phaser.Scene {
       target = this.targetInCone(dir, 0.32, p.targetRange);
       if (target) dir = new Phaser.Math.Vector2(target.x - p.x, target.y - p.y);
     }
-    // disparo automático (táctil; Ajustes → Disparo): la célula ataca sola cuando
-    // hay un enemigo a tiro y a la vista. Mantener el botón sigue sirviendo para
-    // apuntar a mano. Así el pulgar derecho queda libre para esquivar.
-    if (!wantFire && Save.isTouch && Save.settings.fire === 'auto' && target && this.hasLOS(p.x, p.y, target.x, target.y)) wantFire = true;
+    // disparo automático (Ajustes → Disparo): la célula ataca sola cuando hay un
+    // enemigo a tiro y a la vista. Mantener el botón (o el clic) sigue sirviendo
+    // para apuntar a mano. Así el pulgar derecho (o la mano del ratón) queda
+    // libre para esquivar y usar la habilidad.
+    if (!wantFire && Save.settings.fire === 'auto') {
+      const tg = target || this.nearestTarget(p.targetRange);
+      if (tg && this.hasLOS(p.x, p.y, tg.x, tg.y)) {
+        wantFire = true;
+        target = tg;
+        dir = new Phaser.Math.Vector2(tg.x - p.x, tg.y - p.y);
+      }
+    }
     if (dir.lengthSq() > 0) dir.normalize();
     else dir.set(1, 0);
     p.aim.copy(dir);
