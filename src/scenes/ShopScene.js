@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { t, L, N } from '../systems/i18n.js';
 import { Save, memoryTier } from '../systems/storage.js';
-import { MARROW_ITEMS, NODE_ITEMS, HELPERS, MAX_HELPERS, vaccineCost } from '../data/shop.js';
+import { MARROW_ITEMS, NODE_ITEMS, HELPERS, MAX_HELPERS, vaccineCost, moleculeCost } from '../data/shop.js';
 import { ENEMIES, CODEX_PATHOGENS } from '../data/enemies.js';
 import { title, body, button, panel, drawPanel, restartOnResize, COLORS, FONT_BODY } from '../systems/ui.js';
 import { Controls } from '../systems/controls.js';
@@ -71,7 +71,7 @@ export class ShopScene extends Phaser.Scene {
         name: L(h ? h.name : it.name),
         desc: L(h ? h.desc : it.desc),
         fact: h ? L(h.fact) : '',
-        price: it.cost,
+        price: it.id === 'molecule' ? moleculeCost(run.molBought || 0) : it.cost,
         blocked,
         buy: () => gs.shopBuy(it),
       };

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { t } from '../systems/i18n.js';
 import { Save, canPersist } from '../systems/storage.js';
-import { floorLabel } from '../data/zones.js';
+import { floorLabel, TOTAL_FLOORS } from '../data/zones.js';
 import { Sfx, Music } from '../systems/sfx.js';
 import { title, body, button, floatingBackdrop, fadeIn, restartOnResize, COLORS } from '../systems/ui.js';
 
@@ -55,8 +55,17 @@ export class MenuScene extends Phaser.Scene {
       body(this, W / 2, H - 58, t('noSaveWarning'), 20, COLORS.gold, { align: 'center', wordWrap: { width: W - 60 } }).setOrigin(0.5, 1);
     }
     const st = Save.stats;
-    body(this, 14, H - 30, `${t('stats')}: ${st.runs}  ·  ${t('wins')}: ${st.wins}  ·  ${t('citos')}: ${Save.citos}`, 22, COLORS.textDim);
-    body(this, W - 14, H - 30, 'v0.7.3', 22, COLORS.textDim).setOrigin(1, 0);
+    const best = Save.best.floor;
+    const rec = best < 0 ? '' : `  ·  ${t('record')}: ${best >= TOTAL_FLOORS ? '★' : floorLabel(best)}`;
+    body(this, 14, H - 30, `${t('stats')}: ${st.runs}  ·  ${t('wins')}: ${st.wins}  ·  ${t('citos')}: ${Save.citos}${rec}`, 22, COLORS.textDim);
+    const ver = body(this, W - 14, H - 30, 'v0.8', 22, COLORS.textDim).setOrigin(1, 0);
+    // 5 toques en la versión muestran el modo de pruebas en Ajustes
+    let taps = 0;
+    ver.setInteractive().on('pointerup', () => {
+      if (++taps < 5 || Save.settings.devUnlocked) return;
+      Save.setSetting('devUnlocked', true);
+      ver.setText(t('devUnlocked')).setColor(COLORS.green);
+    });
 
     this.input.once('pointerdown', () => Sfx.unlock());
   }

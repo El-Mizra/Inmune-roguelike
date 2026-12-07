@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { t, L, N } from '../systems/i18n.js';
+import { t, L, N, lang } from '../systems/i18n.js';
 import { ENEMIES } from '../data/enemies.js';
 import { floorLabel, TOTAL_FLOORS } from '../data/zones.js';
 import { CELLS } from '../data/cells.js';
@@ -30,23 +30,50 @@ export class ResultScene extends Phaser.Scene {
     restartOnResize(this, d);
 
     title(this, W / 2, 44, d.won ? t('victory') : t('defeat'), 16, d.won ? COLORS.gold : COLORS.red);
-    body(this, W / 2, 66, d.won ? t('victorySub') : t('defeatSub'), 24, COLORS.text).setOrigin(0.5, 0);
+    // quién te venció (el último patógeno que te dañó)
+    const killer = d.killedBy && ENEMIES[d.killedBy];
+    const sub = d.won ? t('victorySub') : killer ? `${t('killedBy')} ${N(killer)}. ${t('defeatSub')}` : t('defeatSub');
+    body(this, W / 2, 66, sub, 24, COLORS.text).setOrigin(0.5, 0);
 
     const pw = Math.min(W - 30, 760);
     const px = W / 2 - pw / 2;
     const py = 104;
     const ph = H - py - 74;
     panel(this, px, py, pw, ph, { alpha: 0.9 });
+    // récord personal: una etiqueta dorada sobre el borde del panel
+    const rec = d.record || {};
+    if (rec.newFloor || rec.newTime) {
+      const tag = body(this, px + pw - 22, py, `★ ${rec.newTime && d.won ? t('newRecordTime') : t('newRecord')}`, 22, COLORS.gold).setOrigin(1, 0.5).setDepth(2);
+      const tg = panel(this, tag.x - tag.width - 10, py - 14, tag.width + 20, 28, { border: COLORS.accent, alpha: 1 }).setDepth(1);
+      this.tweens.add({ targets: [tag, tg], alpha: { from: 0.6, to: 1 }, duration: 600, yoyo: true, repeat: -1 });
+    }
     const total = d.kills.reduce((a, k) => a + k.n, 0);
     body(this, px + 20, py + 12, `${t('time')}: ${fmtTime(d.time)}    ${t('kills')}: ${total}    ${t('floor')}: ${floorLabel(Math.min(d.floor, TOTAL_FLOORS - 1))}    +${d.citos || 0} ${t('citos')}`, 22, COLORS.text);
+
+    // la build de la partida: iconos de las mejoras (con ×2 si se repiten)
+    let listTop = py + 50;
+    const counts = new Map();
+    for (const id of d.upgrades || []) if (this.textures.exists(`up_${id}`)) counts.set(id, (counts.get(id) || 0) + 1);
+    if (counts.size) {
+      let ix = px + 20;
+      body(this, ix, py + 44, `${t('build')}:`, 22, COLORS.textDim);
+      ix += 74;
+      for (const [id, n] of counts) {
+        if (ix > px + pw - 40) break;
+        this.add.image(ix + 11, py + 56, `up_${id}`).setScale(22 / 16);
+        if (n > 1) body(this, ix + 20, py + 52, `${n}`, 18, COLORS.gold);
+        ix += n > 1 ? 34 : 27;
+      }
+      listTop += 30;
+    }
 
     // eliminados por especie
     const list = d.kills.filter((k) => ENEMIES[k.id] && !ENEMIES[k.id].hidden || k.id === 'infected').sort((a, b) => b.n - a.n);
     const colW = (pw - 40) / 2;
-    list.slice(0, 8).forEach((k, i) => {
+    list.slice(0, counts.size ? 6 : 8).forEach((k, i) => {
       const def = ENEMIES[k.id];
       const x = px + 20 + (i % 2) * colW;
-      const y = py + 50 + Math.floor(i / 2) * 34;
+      const y = listTop + Math.floor(i / 2) * 34;
       this.add.image(x + 12, y + 12, def.texture, 0).setScale(def.boss ? 0.6 : 2);
       body(this, x + 32, y, `${N(def)} ×${k.n}`, 22, COLORS.text);
     });
@@ -54,7 +81,7 @@ export class ResultScene extends Phaser.Scene {
     // memoria inmunológica (columna izquierda) y células desbloqueadas (derecha)
     const unlocked = d.unlocked || [];
     const gains = d.kills.filter((k) => k.after > k.before);
-    const top = py + 50 + Math.ceil(Math.min(list.length, 8) / 2) * 34 + 10;
+    const top = listTop + Math.ceil(Math.min(list.length, counts.size ? 6 : 8) / 2) * 34 + 10;
     const memW = unlocked.length ? colW - 10 : pw - 40;
     let y = top;
     body(this, px + 20, y, `${t('memoryGain')}:`, 22, COLORS.green);
@@ -64,6 +91,15 @@ export class ResultScene extends Phaser.Scene {
       const bonus = Math.round(MEMORY_TIERS[g.after - 1].bonus * 100);
       const line = body(this, px + 20, y, `${N(ENEMIES[g.id])}: ${t('tier')} ${g.after} (+${bonus}%)`, 22, COLORS.green, { wordWrap: { width: memW } });
       y += line.height + 4;
+    }
+
+    // dato real del patógeno que te venció (si cabe)
+    const facts = killer && killer.facts && L(killer.facts);
+    if (facts && facts.length) {
+      const fact = body(this, px + 20, 0, `${t('realFact')}: ${facts[Math.floor(Math.random() * facts.length)]}`, 21, COLORS.blue, { wordWrap: { width: pw - 40 } });
+      const fy = Math.max(y + 8, py + ph - 12 - fact.height);
+      if (fy + fact.height <= py + ph - 8 && !(unlocked.length && fy < top + 30 + unlocked.length * 28)) fact.setY(fy);
+      else fact.destroy();
     }
 
     if (unlocked.length) {
@@ -81,7 +117,36 @@ export class ResultScene extends Phaser.Scene {
       });
     }
 
-    button(this, W / 2 - 150, H - 36, 240, 44, t('toMenu'), () => this.scene.start('Menu'), { size: 10 });
-    button(this, W / 2 + 150, H - 36, 240, 44, t('playAgain'), () => this.scene.start('CellSelect'), { size: 10 });
+    const canShare = typeof navigator !== 'undefined' && (navigator.share || navigator.clipboard);
+    const bw = canShare ? 210 : 240;
+    const gap = canShare ? 226 : 150;
+    button(this, W / 2 - gap, H - 36, bw, 44, t('toMenu'), () => this.scene.start('Menu'), { size: 10 });
+    if (canShare) button(this, W / 2, H - 36, bw, 44, t('share'), () => this.share(d), { size: 10, color: COLORS.green });
+    button(this, W / 2 + gap, H - 36, bw, 44, t('playAgain'), () => this.scene.start('CellSelect'), { size: 10 });
+  }
+
+  // Compartir el resultado (WhatsApp, historias...) o copiarlo si no se puede
+  share(d) {
+    const cell = CELLS[d.cellId] ? L(CELLS[d.cellId].name) : '';
+    const fl = floorLabel(Math.min(d.floor, TOTAL_FLOORS - 1));
+    const killer = d.killedBy && ENEMIES[d.killedBy];
+    const es = lang() === 'es';
+    const text = d.won
+      ? es
+        ? `¡Vencí la infección en Inmune como ${cell} en ${fmtTime(d.time)}! ¿Puedes hacerlo más rápido?`
+        : `I beat the infection in Inmune as a ${cell} in ${fmtTime(d.time)}! Can you do it faster?`
+      : es
+        ? `Llegué al piso ${fl} de Inmune como ${cell}${killer ? `, pero me venció ${N(killer)}` : ''}. ¿Llegas más lejos?`
+        : `I reached floor ${fl} in Inmune as a ${cell}${killer ? `, but ${N(killer)} got me` : ''}. Can you go further?`;
+    const url = /^https?:/.test(location.protocol) ? location.href.split('#')[0] : '';
+    const toast = (msg) => {
+      const tx = body(this, this.scale.width / 2, this.scale.height - 72, msg, 22, COLORS.green).setOrigin(0.5);
+      this.tweens.add({ targets: tx, alpha: 0, delay: 1600, duration: 400, onComplete: () => tx.destroy() });
+    };
+    if (navigator.share) {
+      navigator.share({ title: 'Inmune', text, ...(url ? { url } : {}) }).catch(() => {});
+    } else if (navigator.clipboard) {
+      navigator.clipboard.writeText(url ? `${text} ${url}` : text).then(() => toast(t('copied')), () => {});
+    }
   }
 }

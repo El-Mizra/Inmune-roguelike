@@ -74,7 +74,9 @@ export class SettingsScene extends Phaser.Scene {
     }, { size: 8 });
     row(py + 278, t('stick'), [['float', t('stick_float')], ['fixed', t('stick_fixed')]], s.stickMode, (v) => Save.setSetting('stickMode', v));
     row(py + 323, t('stickSize'), [['normal', t('size_normal')], ['large', t('size_large')]], s.stickSize, (v) => Save.setSetting('stickSize', v));
-    row(py + 368, t('debugMode'), [[true, t('on')], [false, t('off')]], !!s.debug, (v) => Save.setSetting('debug', v));
+    // el modo de pruebas está escondido (5 toques en la versión del menú) para
+    // que nadie lo active por accidente; si ya estaba activado, sigue a la vista
+    if (s.debug || s.devUnlocked) row(py + 368, t('debugMode'), [[true, t('on')], [false, t('off')]], !!s.debug, (v) => Save.setSetting('debug', v));
 
     const fromMenu = this.from === 'Menu';
     button(this, fromMenu ? W / 2 - 120 : W / 2, py + ph - 36, 220, 42, t('back'), () => this.close(), { size: 11 });

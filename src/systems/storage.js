@@ -30,6 +30,8 @@ function defaults() {
     // partida en curso guardada al empezar cada piso (como Soul Knight)
     savedRun: null,
     wins: 0,
+    // récords: piso más lejano (TOTAL_FLOORS = partida ganada) y victoria más rápida
+    best: { floor: -1, winTime: 0 },
   };
 }
 
@@ -170,10 +172,20 @@ export const Save = {
     const s = data.settings.tutorial;
     return s == null ? !data.tutorialDone : !!s;
   },
-  endRun(won) {
+  // progress: piso alcanzado (o el total si ganó). Devuelve si es un récord nuevo.
+  endRun(won, progress = -1, time = 0) {
     data.runs += 1;
     if (won) data.wins += 1;
+    const b = (data.best ||= { floor: -1, winTime: 0 });
+    const newFloor = progress > b.floor;
+    if (newFloor) b.floor = progress;
+    const newTime = won && (!b.winTime || time < b.winTime);
+    if (newTime) b.winTime = time;
     save();
+    return { newFloor, newTime };
+  },
+  get best() {
+    return data.best || { floor: -1, winTime: 0 };
   },
   isTouch,
 };

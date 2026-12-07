@@ -1,5 +1,9 @@
 import Phaser from 'phaser';
-import { generateFloor, generateHub, TILE, SOLID } from '../systems/dungeon.js';
+import { generateFloor, generateHub, TILE } from '../systems/dungeon.js';
+import { autotile, drawFloorStains, VIS_SOLID_MAX, TILESETS } from '../gfx/tiles.js';
+import { DOOR_FRAME } from '../gfx/sprites.js';
+import { BIG_DECOR } from '../gfx/decor.js';
+import { makeHazardTexture } from '../gfx/fx.js';
 import { HELPERS, MAX_HELPERS } from '../data/shop.js';
 import { Player } from '../entities/Player.js';
 import { CELLS, CELL_ORDER, isUnlocked } from '../data/cells.js';
@@ -12,7 +16,6 @@ import { Controls } from '../systems/controls.js';
 import { Save, memoryTier } from '../systems/storage.js';
 import { t, lang, N, L } from '../systems/i18n.js';
 import { Sfx, Music } from '../systems/sfx.js';
-import { PAL } from '../gfx/sprites.js';
 
 const BURST_COLORS = {
   saureus: 0xefc24a,
@@ -85,6 +88,18 @@ export function newRun(cellId, tutorial = false) {
   return run;
 }
 
+// partículas ambientales por zona: proteínas y citocinas (piel), moco y
+// microbiota (intestino), chispas de los axones (cerebro), grasa y plaquetas (médula)
+// color de la estela de cada proyectil propio
+const TRAIL_TINT = { granule: 0xff9ad0, granzyme: 0x8ee0b0, perforin: 0xe070c0, antibody: 0xffe46b };
+
+const AMBIENT_TINT = {
+  skin: [0xf4d8e0, 0xc7787f, 0xffd166],
+  gut: [0xd8c8b0, 0xc98a6a, 0xa8c890],
+  brain: [0x9fe8ff, 0xc0b8d8, 0xe4e0f0],
+  marrow: [0xf0e6cc, 0xd8606e, 0xd8bc6a],
+};
+
 export class GameScene extends Phaser.Scene {
   constructor() {
     super('Game');
@@ -96,6 +111,8 @@ export class GameScene extends Phaser.Scene {
 
   create() {
     this.gt = 0;
+    this.freezeUntil = 0;
+    if (this.physics.world.isPaused) this.physics.world.resume();
     this.lang = lang();
     this.floorIndex = this.run.floor;
     this.zone = zoneOf(this.floorIndex);
@@ -125,10 +142,15 @@ export class GameScene extends Phaser.Scene {
     this.cheats = this.run.cheats = Object.assign({ god: false, dmg: false, atp: false, speed: 1, move: 1 }, this.run.cheats || {});
 
     // --- mapa ---
-    const map = this.make.tilemap({ data: this.floor.tiles, tileWidth: TILE, tileHeight: TILE });
-    const ts = map.addTilesetImage('tiles', this.isHub ? 'tiles_marrow' : `tiles_${this.zoneDef.id}`, TILE, TILE, 1, 2);
+    // el mapa visual sale del lógico con autotile (muros de dos alturas, bordes)
+    this.tileStyle = this.isHub ? 'marrow' : this.zoneDef.id;
+    const map = this.make.tilemap({ data: autotile(this.floor.tiles), tileWidth: TILE, tileHeight: TILE });
+    const ts = map.addTilesetImage('tiles', `tiles_${this.tileStyle}`, TILE, TILE, 1, 2);
     this.layer = map.createLayer(0, ts, 0, 0);
-    this.layer.setCollision(SOLID);
+    this.layer.setCollisionBetween(0, VIS_SOLID_MAX);
+    // manchas grandes de tejido sobre el suelo (y el tejido azulado de los ganglios)
+    const stains = drawFloorStains(this, 'floor_stains', this.floor, this.tileStyle, this.run.seed + this.floorIndex * 31, this.floor.rooms.filter((r) => r.type === 'shop'));
+    this.add.image(stains.x, stains.y, stains.key).setOrigin(0).setDepth(0.2);
     this.physics.world.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
     // Con paso variable, Arcade ignora timeScale (lo usa el truco de velocidad):
     // se aplica aquí. El paso se limita para que nada atraviese muros tras un tirón.
@@ -175,17 +197,17 @@ export class GameScene extends Phaser.Scene {
     this.physics.add.overlap(this.playerBullets, this.enemies, this.onBulletHit, null, this);
     this.physics.add.overlap(this.player, this.enemyBullets, (p, b) => {
       if (!b.active) return;
-      p.hurt(this.gt, b.damage || 1);
+      p.hurt(this.gt, b.damage || 1, b.src);
       this.killBullet(b);
     });
     this.physics.add.overlap(this.player, this.enemies, (p, e) => {
-      if (e.active && e.def.contactDamage && !e.dummy) p.hurt(this.gt, e.def.contactDamage);
+      if (e.active && e.def.contactDamage && !e.dummy) p.hurt(this.gt, e.def.contactDamage, e.id);
     });
     this.physics.add.overlap(this.player, this.pickups, (_p, item) => this.collect(item));
 
     // --- cámara ---
     const cam = this.cameras.main;
-    cam.setBackgroundColor(PAL.void);
+    cam.setBackgroundColor(TILESETS[this.tileStyle].void);
     // zoom ENTERO (sin temblor); en celular, más cerca para apreciar mejor las células
     const fitZoom = () => cam.setZoom(Math.max(2, Math.round(this.scale.height / (Save.isTouch ? 195 : 240))));
     fitZoom();
@@ -206,6 +228,7 @@ export class GameScene extends Phaser.Scene {
     // seguimiento directo (sin suavizado): la célula queda quieta en pantalla
     cam.startFollow(this.player, false, 1, 1);
     cam.fadeIn(400, 18, 6, 12);
+    this.camLead = { x: 0, y: 0 };
 
     this.applySpeed();
     this.lockBossRoom();
@@ -223,19 +246,30 @@ export class GameScene extends Phaser.Scene {
     this.helperObjs = [];
     for (const h of this.run.helpers) this.addHelper(h, true);
     if (this.isHub) this.setupHub();
+    this.trail = this.add.particles(0, 0, 'pixel', {
+      lifespan: 150,
+      speed: 0,
+      scale: { start: 1.6, end: 0.4 },
+      alpha: { start: 0.55, end: 0 },
+      blendMode: Phaser.BlendModes.ADD,
+      emitting: false,
+    }).setDepth(8.5);
     // partículas ambientales: proteínas y citocinas flotando en el líquido intersticial
     this.ambient = this.add.particles(0, 0, 'pixel', {
       x: { min: 0, max: map.widthInPixels },
       y: { min: 0, max: map.heightInPixels },
       lifespan: 6000,
       speedX: { min: -6, max: 6 },
-      speedY: { min: -4, max: 4 },
+      speedY: this.tileStyle === 'gut' ? { min: -9, max: -3 } : { min: -4, max: 4 },
       scale: { min: 0.4, max: 0.9 },
-      alpha: { values: [0, 0.4, 0.4, 0] },
-      tint: [0xf4d8e0, 0xc7787f, 0xffd166],
+      alpha: this.tileStyle === 'brain' ? { values: [0, 0.7, 0, 0.5, 0] } : { values: [0, 0.4, 0.4, 0] },
+      tint: AMBIENT_TINT[this.tileStyle] || AMBIENT_TINT.skin,
+      blendMode: this.tileStyle === 'brain' ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL,
       frequency: 60,
       quantity: 1,
     }).setDepth(15);
+    // en el intestino las motas suben como burbujas de moco; en el cerebro
+    // parpadean como chispas de los axones
 
     // --- entrada (teclado y ratón) ---
     this.keys = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,ESC,J,K,E,P,T,ENTER');
@@ -261,7 +295,7 @@ export class GameScene extends Phaser.Scene {
     else this.scene.get('UI').events.emit('floorchanged');
     this.time.delayedCall(250, () => {
       if (this.isHub) this.events.emit('banner', t('marrow'), t('marrowSub'));
-      else this.events.emit('banner', `${t('zone')} ${floorLabel(this.floorIndex)}`, L(this.zoneDef.name));
+      else this.events.emit('banner', `${t('floor')} ${floorLabel(this.floorIndex)}`, L(this.zoneDef.name));
       if (this.tut) this.time.delayedCall(2400, () => this.setTutStep(this.tut.first));
       else if (this.floorIndex === 0 && !this.run.tutorial) this.events.emit('hint', Save.isTouch ? t('controlsTouch') : t('controlsPc'));
       // consejo al llegar a una zona nueva del cuerpo
@@ -270,7 +304,39 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ------------------------------------------------------------------
+  // En el celular la cámara está más cerca y la sala no cabe: durante el
+  // combate se desplaza con suavidad hacia el centro de la sala para que se
+  // vea de dónde vienen los enemigos; al limpiarla vuelve a centrarse en la célula.
+  updateCameraLead(dt) {
+    const r = this.currentRoom;
+    const p = this.player;
+    let tx = 0;
+    let ty = 0;
+    if (Save.isTouch && r && r.active && !p.dead) {
+      tx = Phaser.Math.Clamp(((r.cx + 0.5) * TILE - p.x) * 0.45, -64, 64);
+      ty = Phaser.Math.Clamp(((r.cy + 0.5) * TILE - p.y) * 0.45, -48, 48);
+    }
+    const k = 1 - Math.exp(-dt / 300);
+    this.camLead.x += (tx - this.camLead.x) * k;
+    this.camLead.y += (ty - this.camLead.y) * k;
+    this.cameras.main.setFollowOffset(-this.camLead.x, -this.camLead.y);
+  }
+
+  // Congela la acción unos milisegundos para que un golpe fuerte "pese"
+  // (recibir daño, derrotar a un jefe). Se mide en tiempo real.
+  hitStop(ms) {
+    this.freezeUntil = Math.max(this.freezeUntil || 0, performance.now() + ms);
+  }
+
   update(_time, delta) {
+    if (this.freezeUntil) {
+      if (performance.now() < this.freezeUntil) {
+        if (!this.physics.world.isPaused) this.physics.world.pause();
+        return;
+      }
+      this.freezeUntil = 0;
+      this.physics.world.resume();
+    }
     const dt = Math.min(delta, 50) * this.cheats.speed;
     this.gt += dt;
     this.run.elapsed += dt;
@@ -296,8 +362,10 @@ export class GameScene extends Phaser.Scene {
     for (const e of this.enemies.getChildren().slice()) if (e.active) e.tick(dt);
 
     for (const b of this.playerBullets.getChildren()) if (b.active && this.gt >= b.dieAt) this.killBullet(b, false);
+    this.updateTrails();
     for (const b of this.enemyBullets.getChildren()) if (b.active && this.gt >= b.dieAt) this.killBullet(b, false);
 
+    this.updateCameraLead(dt);
     this.updateNets();
     this.updateHazards();
     this.updateVendors();
@@ -318,7 +386,7 @@ export class GameScene extends Phaser.Scene {
       mx /= len;
       my /= len;
     }
-    const spd = p.stats.speed * this.cheats.move * (this.gt < (p.slowUntil || 0) ? 0.55 : 1);
+    const spd = p.stats.speed * this.cheats.move * (this.gt < (p.slowUntil || 0) ? 0.55 : 1) * p.rushMult(this.gt);
     p.setVelocity(mx * spd, my * spd);
     if (this.gt < p.dashUntil) p.setVelocity(p.dashVX, p.dashVY);
     if (len > 0.1) {
@@ -464,9 +532,29 @@ export class GameScene extends Phaser.Scene {
     b.opsonize = opsonize;
     b.neutralize = neutralize;
     b.setRotation(texture === 'antibody' ? ang + Math.PI / 2 : 0);
+    // los proyectiles propios brillan (mezcla aditiva); los enemigos no
+    b.setBlendMode(Phaser.BlendModes.ADD);
+    b.trailTint = TRAIL_TINT[texture] || 0xffffff;
+    b.nextTrail = 0;
+    // destello en la boca (uno por disparo, aunque salgan varios gránulos)
+    if (this.lastMuzzle !== this.gt) {
+      this.lastMuzzle = this.gt;
+      const f = this.glowAt(x + Math.cos(ang) * 4, y + Math.sin(ang) * 4, b.trailTint, 10, 0.35, 0.9, false);
+      this.tweens.add({ targets: f, alpha: 0, duration: 90, onComplete: () => f.destroy() });
+    }
   }
 
-  fireEnemyBullet(x, y, ang, texture, speed, damage = 1) {
+  // estela de los proyectiles propios (un emisor compartido)
+  updateTrails() {
+    for (const b of this.playerBullets.getChildren()) {
+      if (!b.active || this.gt < b.nextTrail) continue;
+      b.nextTrail = this.gt + 28;
+      this.trail.setParticleTint(b.trailTint);
+      this.trail.emitParticleAt(b.x, b.y, 1);
+    }
+  }
+
+  fireEnemyBullet(x, y, ang, texture, speed, damage = 1, src = null) {
     const b = this.enemyBullets.get(x, y, texture);
     if (!b) return;
     b.enableBody(true, x, y, true, true);
@@ -476,6 +564,7 @@ export class GameScene extends Phaser.Scene {
     b.body.setCircle(r, b.width / 2 - r, b.height / 2 - r);
     b.setVelocity(Math.cos(ang) * speed, Math.sin(ang) * speed);
     b.damage = damage;
+    b.src = src;
     b.dieAt = this.gt + 7000;
   }
 
@@ -495,7 +584,16 @@ export class GameScene extends Phaser.Scene {
     if (b.neutralize && b.neutralize.includes(e.id)) dmg = Math.max(dmg, e.hp + 1);
     if (b.opsonize && !e.def.boss) e.opsonize(4000);
     else if (b.opsonize) e.opsonize(1500);
+    const willDie = e.hp - dmg <= 0;
     e.takeDamage(dmg, 'shot');
+    if (!willDie && this.player.stats.burn) e.ignite(dmg * this.player.stats.burn);
+    // empuje leve en la dirección del disparo: el golpe "pesa"
+    if (!willDie && e.active && !e.def.boss && e.body && e.body.enable && !e.body.immovable && !e.attached) {
+      const v = b.body.velocity;
+      const n = Math.hypot(v.x, v.y) || 1;
+      e.setVelocity((v.x / n) * 55, (v.y / n) * 55);
+      e.knockUntil = Math.max(e.knockUntil || 0, this.gt + 60);
+    }
     if (b.pierce > 0) b.pierce -= 1;
     else this.killBullet(b);
   }
@@ -530,6 +628,7 @@ export class GameScene extends Phaser.Scene {
       const engulfable = ENGULFABLE.has(e.id) && !e.isHypha;
       const willDie = e.hp - dmg <= 0;
       e.takeDamage(dmg, 'melee');
+      if (!willDie && p.stats.burn) e.ignite(dmg * p.stats.burn);
       // el pseudópodo aparta al microbio: así no llega a tocar al macrófago
       if (knockback && !willDie && !e.def.boss && !e.body.immovable && !e.attached) {
         const ka = Math.atan2(e.y - y, e.x - x);
@@ -548,45 +647,45 @@ export class GameScene extends Phaser.Scene {
   // Zonas peligrosas en el suelo (toxina Shiga, toxinas de C. difficile...).
   // Con `telegraph`, primero se muestra un aviso y luego empiezan a dañar.
   // slow: nube que no daña pero frena a la célula (cápsula de Cryptococcus)
-  spawnHazard(x, y, r, duration, { telegraph = 0, color = 0x6a9a2a, slow = false } = {}) {
-    const g = this.add.graphics().setDepth(3);
-    this.hazards.push({ x, y, r, start: this.gt, armAt: this.gt + telegraph, until: this.gt + telegraph + duration, g, color, slow });
+  spawnHazard(x, y, r, duration, { telegraph = 0, color = 0x6a9a2a, slow = false, src = null } = {}) {
+    // charco o niebla en pixel art (texturas en gris que se tiñen) y un anillo de aviso
+    const R = Math.max(3, Math.round(r));
+    const kind = slow ? 'fog' : 'puddle';
+    const X = Math.round(x);
+    const Y = Math.round(y);
+    const img = this.add.image(X, Y, makeHazardTexture(this, `hz_${kind}_${R}`, kind, R), 0).setDepth(3).setTint(color).setAlpha(0);
+    const ring = this.add.image(X, Y, makeHazardTexture(this, `hz_ring_${R}`, 'ring', R), 0).setDepth(3).setTint(color).setAlpha(telegraph ? 0.9 : 0);
+    this.hazards.push({ x, y, r, start: this.gt, armAt: this.gt + telegraph, until: this.gt + telegraph + duration, img, ring, color, slow, src });
   }
 
   updateHazards() {
     const p = this.player;
     const gt = this.gt;
     for (const h of this.hazards) {
-      h.g.clear();
       if (gt >= h.until) {
         h.done = true;
-        h.g.destroy();
+        h.img.destroy();
+        h.ring.destroy();
         continue;
       }
+      const frame = Math.floor(gt / 320) % 2;
       if (gt < h.armAt) {
+        // aviso: el anillo gira y el relleno se intensifica hasta que se activa
         const k = (gt - h.start) / Math.max(1, h.armAt - h.start);
-        h.g.lineStyle(2, h.color, 0.85);
-        h.g.strokeCircle(h.x, h.y, h.r);
-        h.g.fillStyle(h.color, 0.15);
-        h.g.fillCircle(h.x, h.y, h.r * k);
+        h.ring.setFrame(frame).setAlpha(0.6 + 0.35 * Math.sin(gt * 0.02));
+        h.img.setAlpha(0.08 + 0.22 * k);
       } else {
         const fade = Math.min(1, (h.until - gt) / 500);
         const inside = !p.dead && Phaser.Math.Distance.Between(p.x, p.y, h.x, h.y) < h.r;
+        h.ring.setAlpha(0);
+        h.img.setFrame(frame);
         if (h.slow) {
-          // niebla: varios círculos suaves en vez de un charco con borde
-          const w = Math.sin(gt * 0.004 + h.x) * 2;
-          h.g.fillStyle(h.color, 0.16 * fade);
-          h.g.fillCircle(h.x, h.y, h.r);
-          h.g.fillStyle(h.color, 0.14 * fade);
-          h.g.fillCircle(h.x - h.r * 0.35 + w, h.y - h.r * 0.2, h.r * 0.6);
-          h.g.fillCircle(h.x + h.r * 0.3 - w, h.y + h.r * 0.25, h.r * 0.55);
+          // niebla tramada que frena
+          h.img.setAlpha(0.5 * fade);
           if (inside) p.slowUntil = gt + 150;
         } else {
-          h.g.fillStyle(h.color, 0.38 * fade);
-          h.g.fillCircle(h.x, h.y, h.r);
-          h.g.lineStyle(1, h.color, 0.8 * fade);
-          h.g.strokeCircle(h.x, h.y, h.r);
-          if (inside) p.hurt(gt, 1);
+          h.img.setAlpha(0.7 * fade);
+          if (inside) p.hurt(gt, 1, h.src);
         }
       }
     }
@@ -774,8 +873,13 @@ export class GameScene extends Phaser.Scene {
 
   onEnemyKilled(e, silent) {
     this.burstFx(e.x, e.y, BURST_COLORS[e.id] || 0xffffff, e.def.boss ? 40 : 10);
+    if (e.def.boss && !silent) {
+      this.hitStop(200);
+      this.cameras.main.shake(260, 0.008);
+    }
     if (!silent) Sfx.kill();
     if (e === this.boss) this.boss = null;
+    if (!silent && !this.ending) this.onKillEffects(e);
     if (silent || e.noReward) return;
     this.run.kills[e.id] = (this.run.kills[e.id] || 0) + 1;
     if (this.run.kills[e.id] === 12) this.tip('memory');
@@ -785,6 +889,29 @@ export class GameScene extends Phaser.Scene {
     // proteínas: moneda de la tienda del ganglio linfático
     const n = e.def.boss ? 10 : Math.random() < 0.55 ? 1 : 0;
     for (let i = 0; i < n; i++) this.dropPickup('protein', e.x + Phaser.Math.Between(-12, 12), e.y + Phaser.Math.Between(-12, 12));
+  }
+
+  // Efectos de las mejoras al eliminar a un enemigo
+  onKillEffects(e) {
+    const p = this.player;
+    if (p.dead) return;
+    const s = p.stats;
+    if (s.killRush) p.rushUntil = this.gt + 2000;
+    if (s.pyro && !e.def.boss) {
+      // onda inflamatoria (IL-1β): un pelín después, para que las cadenas se vean
+      const x = e.x;
+      const y = e.y;
+      const dmg = s.damage * 0.8 * s.pyro;
+      this.time.delayedCall(70, () => {
+        if (this.ending) return;
+        const ring = this.add.image(Math.round(x), Math.round(y), makeHazardTexture(this, 'hz_ring_20', 'ring', 20), 0).setDepth(12).setTint(0xff9a3c).setScale(0.4);
+        this.tweens.add({ targets: ring, scale: 1.1, alpha: 0, duration: 260, onComplete: () => ring.destroy() });
+        for (const o of this.enemies.getChildren().slice()) {
+          if (!o.active || o.dying || o === e) continue;
+          if (Phaser.Math.Distance.Between(x, y, o.x, o.y) < 22 + (o.radius || 4)) o.takeDamage(dmg * p.damageMultiplier(o.def, o.id), 'wave');
+        }
+      });
+    }
   }
 
   telegraph(x, y, cb, room) {
@@ -999,7 +1126,8 @@ export class GameScene extends Phaser.Scene {
     }
     this.setDoorTiles(room.doors, true);
     room.doorSprites = room.doors.map((d) => {
-      const s = this.doors.create((d.x + 0.5) * TILE, (d.y + 0.5) * TILE, 'door', 0);
+      const s = this.doors.create((d.x + 0.5) * TILE, (d.y + 0.5) * TILE, 'door', DOOR_FRAME[this.tileStyle] || 0);
+      s.play(`door_${this.tileStyle}`);
       s.setDepth(4).setAlpha(0);
       this.tweens.add({ targets: s, alpha: 1, duration: 200 });
       return s;
@@ -1106,6 +1234,17 @@ export class GameScene extends Phaser.Scene {
 
   onBossRoomCleared(room) {
     Music.play(`explore_${this.zoneDef.id}`);
+    // celebración: zona superada (en el último piso, la victoria llega al salir)
+    if (this.floorIndex < TOTAL_FLOORS - 1) {
+      this.time.delayedCall(500, () => {
+        if (this.ending) return;
+        Sfx.victory();
+        this.events.emit('banner', t('zoneCleared'), `${L(this.zoneDef.name).split(' · ')[0]}: ${t('zoneSafe')}`, 3000);
+        const p = this.player;
+        const cols = [0xffd166, 0x8ee0b0, 0xff8fb0, 0x9fc7ff];
+        for (let i = 0; i < 4; i++) this.time.delayedCall(i * 140, () => this.burstFx(p.x + Phaser.Math.Between(-30, 30), p.y + Phaser.Math.Between(-24, 10), cols[i], 14));
+      });
+    }
     for (const h of this.hazards) h.until = 0;
     // limpia proyectiles enemigos
     for (const b of this.enemyBullets.getChildren()) if (b.active) this.killBullet(b, false);
@@ -1182,6 +1321,7 @@ export class GameScene extends Phaser.Scene {
     else if (item.id === 'molecule') {
       const pool = this.moleculePool();
       if (pool.length) {
+        this.run.molBought = (this.run.molBought || 0) + 1;
         const id = Phaser.Utils.Array.GetRandom(pool);
         p.addUpgrade(id);
         Save.discover(`up_${id}`);
@@ -1308,7 +1448,7 @@ export class GameScene extends Phaser.Scene {
     if (!b) return;
     b.locked = true;
     this.setDoorTiles(b.doors, true);
-    b.doorSprites = b.doors.map((d) => this.doors.create((d.x + 0.5) * TILE, (d.y + 0.5) * TILE, 'door', 0).setDepth(4).setTint(0x9a7ad8));
+    b.doorSprites = b.doors.map((d) => this.doors.create((d.x + 0.5) * TILE, (d.y + 0.5) * TILE, 'door', DOOR_FRAME[this.tileStyle] || 0).setDepth(4).setTint(0x9a7ad8));
   }
 
   checkBossUnlock() {
@@ -1488,9 +1628,15 @@ export class GameScene extends Phaser.Scene {
   }
 
   // Consejo de una sola vez por partida (solo con el tutorial activado)
+  // Consejos de una vez. Los que dependen de un momento concreto (vesícula,
+  // ganglio, portal, jefe...) salen siempre; los demás, como mucho uno cada
+  // 25 s: si toca esperar no se marcan como vistos y saldrán la próxima vez.
   tip(id) {
     const run = this.run;
     if (!run.tutorial || this.isHub || this.ending || run.tips[id]) return;
+    const urgent = ['vesicle', 'shop', 'exit', 'boss', 'locked', 'zone'].includes(id);
+    if (!urgent && this.gt - (this.lastTipAt ?? -1e9) < 25000) return;
+    this.lastTipAt = this.gt;
     run.tips[id] = true;
     this.events.emit('tip', t(`tip_${id}`));
   }
@@ -1597,7 +1743,7 @@ export class GameScene extends Phaser.Scene {
     });
     Save.addKills(this.run.kills);
     for (const s of summary) s.after = memoryTier(s.id);
-    Save.endRun(won);
+    const record = Save.endRun(won, won ? TOTAL_FLOORS : this.run.floor, this.run.elapsed);
     const unlocked = lockedBefore.filter((id) => isUnlocked(id));
     // citocinas para la médula ósea: también se ganan al perder
     const totalKills = Object.values(this.run.kills).reduce((a, b) => a + b, 0);
@@ -1605,7 +1751,7 @@ export class GameScene extends Phaser.Scene {
     const floorsDone = won ? TOTAL_FLOORS : Math.max(0, this.run.floor);
     const citos = totalKills + 14 * floorsDone + 40 * bossKills;
     Save.addCitos(citos);
-    const data = { won, time: this.run.elapsed, kills: summary, floor: this.run.floor, upgrades: this.run.upgrades.slice(), unlocked, citos };
+    const data = { won, time: this.run.elapsed, kills: summary, floor: this.run.floor, upgrades: this.run.upgrades.slice(), unlocked, citos, record, cellId: this.run.cellId, killedBy: won ? null : this.player.lastHitBy || null };
     this.cameras.main.fadeOut(500, 18, 6, 12);
     this.cameras.main.once('camerafadeoutcomplete', () => {
       this.scene.stop('UI');
@@ -1618,25 +1764,51 @@ export class GameScene extends Phaser.Scene {
   // Decoración del tejido: se dibuja una sola vez, sin colisiones.
   scatterDecor() {
     const f = this.floor;
+    const B = Phaser.Math.Between;
+    // zonas: 6 marcos cada una (0-17); médula: 18-23; ganglio linfático: folículos, vénulas y fibras (24-26)
+    const base = this.isHub ? 18 : this.zone * 6;
+    const bigBase = BIG_DECOR[this.tileStyle] ?? 0;
+    const small = (node) => (node ? 24 + B(0, 2) : base + B(0, 5));
     for (const r of f.rooms) {
+      // el ganglio es otro tejido: su suelo azulado con folículos va en drawFloorStains
       const node = r.type === 'shop';
-      // zonas: 6 marcos cada una (0-17); médula: 18-23; ganglio linfático: folículos, vénulas y fibras (24-26)
-      const base = this.isHub ? 18 : this.zone * 6;
-      // el ganglio es otro tejido: un velo azulado de linfocitos sobre el suelo
-      if (node) this.add.rectangle((r.x + 1) * TILE, (r.y + 1) * TILE, (r.w - 2) * TILE, (r.h - 2) * TILE, 0x4b62a3, 0.14).setOrigin(0).setDepth(0.5);
-      const n = Math.floor((r.w * r.h) / (node ? 22 : 40));
-      for (let i = 0; i < n; i++) {
-        const tx = Phaser.Math.Between(r.x + 2, r.x + r.w - 3);
-        const ty = Phaser.Math.Between(r.y + 2, r.y + r.h - 3);
-        if (!f.isFloor(tx, ty)) continue;
-        const frame = node ? 24 + Phaser.Math.Between(0, 2) : base + Phaser.Math.Between(0, 5);
-        this.add
-          .image((tx + 0.5) * TILE, (ty + 0.5) * TILE, 'decor', frame)
-          .setDepth(1)
-          .setAlpha(0.75)
-          // solo giros rectos y volteos: un ángulo cualquiera deforma los píxeles
-          .setAngle(frame % 6 === 2 || frame % 6 === 3 ? Phaser.Math.RND.pick([0, 90]) : 0)
-          .setFlipX(Math.random() < 0.5);
+      // 1 o 2 estructuras grandes del órgano (folículo piloso, cripta, capilar...),
+      // lejos del centro de la sala, donde aparecen la célula, el portal o la vesícula
+      if (!node && r.w >= 12 && r.h >= 10) {
+        const nBig = r.type === 'boss' || this.isHub ? 1 : B(1, 2);
+        const spots = [];
+        for (let tries = 0; spots.length < nBig && tries < 12; tries++) {
+          const tx = B(r.x + 3, r.x + r.w - 4);
+          const ty = B(r.y + 3, r.y + r.h - 4);
+          if (Math.abs(tx - r.cx) < 4 && Math.abs(ty - r.cy) < 3) continue;
+          if (spots.some(([x, y]) => Math.abs(x - tx) < 4 && Math.abs(y - ty) < 4)) continue;
+          spots.push([tx, ty]);
+          this.add
+            .image((tx + 0.5) * TILE, (ty + 0.5) * TILE, 'decor_big', bigBase + B(0, 1))
+            .setDepth(0.8)
+            .setFlipX(Math.random() < 0.5);
+        }
+      }
+      // grupos de 2 a 4 detalles pequeños, juntos y con desplazamientos sueltos
+      const groups = Math.max(1, Math.floor((r.w * r.h) / (node ? 40 : 60)));
+      for (let g = 0; g < groups; g++) {
+        const gx = B(r.x + 2, r.x + r.w - 3);
+        const gy = B(r.y + 2, r.y + r.h - 3);
+        const main = small(node);
+        const n = B(2, 4);
+        for (let i = 0; i < n; i++) {
+          const tx = gx + B(-1, 1);
+          const ty = gy + B(-1, 1);
+          if (!f.isFloor(tx, ty) || !f.isFloor(tx, ty - 1)) continue;
+          const frame = Math.random() < 0.6 ? main : small(node);
+          this.add
+            .image(Math.round((tx + 0.5) * TILE + B(-5, 5)), Math.round((ty + 0.5) * TILE + B(-5, 5)), 'decor', frame)
+            .setDepth(1)
+            .setAlpha(0.9)
+            // solo giros rectos y volteos: un ángulo cualquiera deforma los píxeles
+            .setAngle(frame % 6 === 2 || frame % 6 === 3 ? Phaser.Math.RND.pick([0, 90]) : 0)
+            .setFlipX(Math.random() < 0.5);
+        }
       }
     }
   }
@@ -1761,13 +1933,16 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(250, () => em.destroy());
   }
 
-  showDamage(x, y, dmg) {
-    const v = Math.round(dmg * 10) / 10;
+  showDamage(x, y, dmg, burn = false) {
+    // números enteros (×10) para que se lean de un vistazo; los golpes
+    // fuertes salen más grandes y en amarillo
+    const v = Math.max(1, Math.round(dmg * 10));
+    const big = dmg >= 3;
     const txt = this.add
-      .text(x + Phaser.Math.Between(-3, 3), y, `${v % 1 ? v.toFixed(1) : v}`, {
+      .text(x + Phaser.Math.Between(-3, 3), y, `${v}`, {
         fontFamily: '"Press Start 2P", monospace',
-        fontSize: '8px',
-        color: '#ffffff',
+        fontSize: big ? '10px' : '8px',
+        color: burn ? '#8ee0ff' : big ? '#ffe46b' : '#ffffff',
         stroke: '#1a0710',
         strokeThickness: 2,
       })

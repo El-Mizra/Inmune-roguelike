@@ -38,6 +38,10 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
   - `controls.js`: estado de los controles táctiles.
   - `ui.js`: botones, paneles y fuentes.
 - `src/gfx/`: el pixel art **se genera por código**. `painter.js` es el pintor de píxeles y `sprites.js` contiene los sprites, paletas y animaciones. Para usar arte hecho a mano, carga imágenes con la misma clave de textura.
+  - `tiles.js`: tilesets por zona (`TILESETS`, `drawTileset`), `autotile()` (convierte el mapa lógico 0 vacío/1 muro/2 cara/≥3 suelo en índices visuales: muros de dos baldosas de alto, bordes por vecinos, 8 variantes de suelo), manchas del suelo con ruido y tramado Bayer (`drawFloorStains`, incluye el tejido azul del ganglio) y el fondo de los menús (`menu_tissue`). Las baldosas sólidas son las de índice ≤ `VIS_SOLID_MAX`.
+  - `decor.js`: decoración grande de 48 px por zona (`decor_big`, `BIG_DECOR`: folículo piloso, cripta, capilar con astrocito, adipocitos...).
+  - `fx.js`: texturas de charco, niebla y anillo de aviso para `spawnHazard` (grises, se tiñen).
+  - `rotsprite.js`: `bakeDiagonal` crea `<textura>_d` girada 45° (RotSprite). Los enemigos de `DIAGONAL_ANIMS` (`sprites.js`) apuntan en 8 direcciones: el setter `Enemy.rotation` gira en múltiplos de 90° y usa el cuadro diagonal para los intermedios (`aim` guarda el ángulo pedido).
 
 ## Convenciones
 
@@ -59,20 +63,21 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
   - **Jefes:** solo en el último piso de cada zona (`isBossFloor`), elegido al azar entre `ZONES[z].bosses` con la semilla de la partida (`bossFor`). Los demás pisos acaban en una sala de salida con portal (`spawnPortal`). `FLOOR_BOSSES` ya no se usa.
   - **3 pisos por zona** (`FLOORS_PER_ZONE`), cortos: 3-4 salas de combate con 2 oleadas cada una, más mejora, tienda y salida o jefe. Las partidas guardadas llevan `run.v = 2`; las de la estructura anterior se descartan.
   - Para añadir una zona: entrada en `ZONES`, tileset y decoración en `sprites.js` (decoración: 6 marcos por zona en `decor`, marcos `zona*6`; hay que mover los de la médula y el ganglio, que van detrás), 3 entradas en `FLOOR_POOLS`, sus jefes en `ZONES[z].bosses` y sus pistas `explore_<id>` y `boss_<id>` en `TRACKS` (`sfx.js`).
-- **Sistemas:** 15 mejoras, enciclopedia y memoria inmunológica entre partidas.
+- **Sistemas:** 19 mejoras, enciclopedia y memoria inmunológica entre partidas.
 - **Desbloqueo de células** (`unlock` en `cells.js`, `isUnlocked()`):
   - Neutrófilo: libre desde el principio.
   - Macrófago: completar 1 partida.
   - NK: eliminar 15 viriones de herpes o células infectadas.
   - T CD8: vencer a cualquier jefe.
   - B: memoria inmunológica nivel 1 contra 2 especies.
-- **Modo de pruebas** (Ajustes → Modo de pruebas): desbloquea todas las células y añade un botón 🧪 (o la tecla T) en la partida. `DebugScene` ofrece invencible, daño x10, ATP infinito, velocidad del juego y de movimiento, curar, eliminar la sala, ir al jefe, siguiente piso y añadir cualquier mejora. Los trucos viven en `run.cheats`.
+- **Modo de pruebas** (escondido: 5 toques en la versión del menú lo muestran en Ajustes; `settings.devUnlocked`. Si ya estaba activado sigue a la vista): desbloquea todas las células y añade un botón 🧪 (o la tecla T) en la partida. `DebugScene` ofrece invencible, daño x10, ATP infinito, velocidad del juego y de movimiento, curar, eliminar la sala, ir al jefe, siguiente piso y añadir cualquier mejora. Los trucos viven en `run.cheats`.
 - **Accesibilidad para todo público:**
   - Nombres sencillos de patógenos por defecto (`simpleName` en `enemies.js`; usa `N(def)` de `i18n.js` para mostrarlos). En Ajustes → Nombres se cambia a científicos.
   - `t()` usa la variante `<clave>_simple` si existe.
   - **Tutorial opcional:** botón "Tutorial: Sí/No" en la selección de célula (`Save.settings.tutorial`, que recuerda la elección; si nunca se ha tocado, solo se activa hasta completar el primero: `Save.wantsTutorial`). La partida lo guarda en `run.tutorial`.
     - Pasos guiados (`TUT_STEPS` en `GameScene`): en la médula ósea, moverse, la médula y sus tiendas, y el portal; en el primer piso, atacar, la habilidad, los indicadores y salir de la sala. Los pasos `info` avanzan al tocar el cuadro o con Enter. "Saltar" apaga el tutorial de esa partida.
-    - Consejos de una vez por partida (`tip(id)` en `GameScene`, textos `tip_<id>` en `i18n.js`, registro en `run.tips`): puertas cerradas, daño, proteínas, objetos, sala limpia, vesícula, ganglio, puerta sellada, portal de salida, jefe, enciclopedia, memoria y zona nueva. En `UIScene` esperan su turno en `tipQueue` y se cierran solos o al tocarlos.
+    - Consejos de una vez por partida (`tip(id)` en `GameScene`, textos `tip_<id>` en `i18n.js`, registro en `run.tips`): puertas cerradas, daño, proteínas, objetos, sala limpia, vesícula, ganglio, puerta sellada, portal de salida, jefe, enciclopedia, memoria y zona nueva. Salen arriba al centro sin bloquear los toques (solo la × los cierra). Como mucho uno cada 25 s, salvo los de un momento concreto (vesícula, ganglio, portal, jefe, puerta sellada, zona); si toca esperar no se marcan como vistos. En `UIScene` solo espera uno en `tipQueue` y caduca a los 12 s.
+  - La ficha de "nuevo en la enciclopedia" espera a que se limpie la sala (en combate solo sale un aviso de una línea, `discMini`). Con nombres sencillos muestra el consejo práctico (`tip` del enemigo) en vez de la descripción.
   - Las cartas de mejora muestran primero el efecto.
 - **Estructura de piso:** la sala del jefe está sellada hasta limpiar todas las demás (`lockBossRoom`/`checkBossUnlock`). Las mejoras se eligen al recoger una vesícula en el centro de la sala de mejora y tras el jefe (`spawnVesicle`).
 - **Velocidad:** todas las células se mueven un 18% más rápido (`MOVE_PACE` en `buildStats`).
@@ -82,7 +87,11 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
   - **Proteínas** (`run.proteins`): moneda dentro de la partida que sueltan los enemigos. Cada piso tiene una sala `shop` (ganglio linfático, con velo azulado, folículos, vénulas y fibras reticulares (marcos 24-26 de `decor`) y linfocitos paseando (`nodeLymphocytes`)) con consumibles, una molécula al azar y **acompañantes** (`HELPERS`, máximo 2, en `run.helpers`, lógica en `updateHelpers`): plaqueta, célula dendrítica, complemento (órbitas) y mastocito.
   - Vendedores con `spawnVendor`; la tienda se reabre al alejarse y volver.
 - **Guardado:** la partida se guarda al empezar cada piso (`Save.saveRun`) y se retoma desde el menú con "Continuar".
-- **15 mejoras**, incluida *Degranulación masiva* (disparo triple; `stats.multishot`).
+- **19 mejoras**, incluida *Degranulación masiva* (disparo triple; `stats.multishot`). Las de v0.8 tienen mecánica propia: *H₂O₂* (quemadura, `stats.burn`, `Enemy.ignite`), *C5a* (impulso al eliminar, `stats.killRush`, `Player.rushMult`), *Inflamasoma NLRP3* (onda al eliminar, `stats.pyro`, `onKillEffects`) y *Tormenta de citocinas* (+50% daño, −1 integridad).
+- **Economía y dificultad:** la molécula al azar del ganglio sube de precio con cada compra (`moleculeCost`, `run.molBought`). La vida de los jefes crece +4,5% por mejora (máx. +60%).
+- **Sensación de golpe:** hit-stop (`hitStop`) al recibir daño y al vencer a un jefe, empuje leve y aplastado del enemigo al recibir un disparo, estela y destello de los proyectiles propios, números de daño enteros (daño ×10). Flechas en el borde hacia los enemigos fuera de cámara (`drawOffscreen`). En táctil, la cámara se desplaza hacia el centro de la sala durante el combate (`updateCameraLead`).
+- **Resultados:** quién te venció (`Player.lastHitBy`, a partir del `src` de balas, contacto y charcos) con un dato real, la build con iconos, récord personal (`Save.best`, también en el menú) y botón Compartir (`navigator.share` o copiar). Al vencer al jefe de una zona sale "¡Zona superada!" con fanfarria (`Sfx.victory`).
+- **Selección de célula:** barra de avance hacia el desbloqueo (`unlock.progress`, `unlockProgress`).
 - **Controles táctiles:** joystick fijo o flotante y tamaño normal o grande (Ajustes).
 - **Fluidez y estabilidad:**
   - La cámara sigue a la célula sin redondear a píxeles del mundo; solo se redondean los vértices a píxeles de pantalla (`renderRoundPixels`). No vuelvas a usar `roundPixels` en la cámara principal: con zoom 4 el desplazamiento iba a saltos.
@@ -100,13 +109,21 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
   - Halo aditivo (`glowAt`, textura `glow`) en el portal, la vesícula y los destellos de `burstFx`. Portal en espiral de 6 cuadros.
   - Decoración de la dermis (`decor`) solo con giros rectos, partículas ambientales, viñeta y anillo de lisis.
   - `Painter.rod` (bacilo con sombreado cilíndrico) y `Painter.flagellum` (flagelo ondulado); cápsulas translúcidas con `capsule()` en `brain.js`.
-  - La enciclopedia pagina la lista cuando no caben las entradas.
+  - La enciclopedia pagina la lista cuando no caben las entradas; lo no descubierto se ve como silueta.
+  - Puertas propias de cada zona (`DOOR_FRAME`), `Painter.rim` (luz de borde), proyectiles propios con `shot()` (borde claro, mezcla aditiva) y enemigos con `orb()` (contorno oscuro), partículas ambientales por zona (`AMBIENT_TINT`).
+  - Paneles biselados y botones con 2 px de grosor que se hunden al pulsarlos (`drawPanel`, `button` en `ui.js`).
 
 ## Próximos pasos sugeridos
 
 La hoja de ruta completa está en `docs/ROADMAP.md`.
 
+Pendientes del panel de críticos (v0.8):
+1. Esquiva para todas las células ("migración ameboide") que gaste ATP: un verbo más y una decisión con el ATP.
+2. Ataque principal propio por célula (hoy neutrófilo, NK, T y B disparan parecido).
+3. Salas de varios tamaños, eventos y salas de riesgo y recompensa (hoy 21×15 y 5 plantillas).
+4. Dificultad tras ganar ("Sepsis 1-10"), partida diaria con semilla fija y más mejoras con rarezas y sinergias.
+
+Contenido:
 1. Eosinófilo (parásitos, zona intestino).
-2. Más arte: sprites hechos a mano (ya hay música procedural en `sfx.js`, objeto `Music`).
-3. Microglía (célula del cerebro) y jefe secreto lupus (autoinmunidad).
-4. Empaquetado con Capacitor para Android y publicación (itch.io o GitHub Pages).
+2. Microglía (célula del cerebro) y jefe secreto lupus (autoinmunidad).
+3. Empaquetado con Capacitor para Android.

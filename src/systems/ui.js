@@ -44,15 +44,40 @@ export function panel(scene, x, y, w, h, opts = {}) {
   return g;
 }
 
+// mezcla dos colores 0xRRGGBB (k = 0 → a, k = 1 → b)
+function mix(a, b, k) {
+  const ch = (c, s) => (c >> s) & 255;
+  const m = (s) => Math.round(ch(a, s) + (ch(b, s) - ch(a, s)) * k) << s;
+  return m(16) | m(8) | m(0);
+}
+
+// Marco biselado: contorno oscuro de 1 px, borde de 2 px y un bisel interior
+// (luz arriba a la izquierda, sombra abajo a la derecha), con esquinas recortadas.
 export function drawPanel(g, x, y, w, h, { fill = COLORS.panel, border = COLORS.border, alpha = 0.96 } = {}) {
-  g.fillStyle(fill, alpha);
+  const dark = 0x1a0710;
+  g.fillStyle(dark, alpha);
   g.fillRect(x + 2, y, w - 4, h);
   g.fillRect(x, y + 2, w, h - 4);
+  g.fillRect(x + 1, y + 1, w - 2, h - 2);
   g.fillStyle(border, 1);
-  g.fillRect(x + 2, y, w - 4, 2);
-  g.fillRect(x + 2, y + h - 2, w - 4, 2);
-  g.fillRect(x, y + 2, 2, h - 4);
-  g.fillRect(x + w - 2, y + 2, 2, h - 4);
+  g.fillRect(x + 3, y + 1, w - 6, 2);
+  g.fillRect(x + 3, y + h - 3, w - 6, 2);
+  g.fillRect(x + 1, y + 3, 2, h - 6);
+  g.fillRect(x + w - 3, y + 3, 2, h - 6);
+  g.fillRect(x + 2, y + 2, 2, 2);
+  g.fillRect(x + w - 4, y + 2, 2, 2);
+  g.fillRect(x + 2, y + h - 4, 2, 2);
+  g.fillRect(x + w - 4, y + h - 4, 2, 2);
+  g.fillStyle(fill, alpha);
+  g.fillRect(x + 3, y + 3, w - 6, h - 6);
+  if (w > 12 && h > 12) {
+    g.fillStyle(mix(fill, border, 0.35), alpha);
+    g.fillRect(x + 4, y + 3, w - 8, 1);
+    g.fillRect(x + 3, y + 4, 1, h - 8);
+    g.fillStyle(mix(fill, dark, 0.45), alpha);
+    g.fillRect(x + 4, y + h - 4, w - 8, 1);
+    g.fillRect(x + w - 4, y + 4, 1, h - 8);
+  }
 }
 
 // Botón pixel-art. Devuelve un Container con .setLabel() y .setEnabled().
@@ -71,11 +96,17 @@ export function button(scene, x, y, w, h, label, onClick, opts = {}) {
   let enabled = opts.enabled ?? true;
   let selected = !!opts.selected;
   let hover = false;
+  let pressed = false;
+  // el botón tiene 2 px de "grosor" por debajo y se hunde 1 px al pulsarlo
   const draw = () => {
     g.clear();
     const fill = !enabled ? 0x1d0a13 : selected ? 0x5a2236 : hover ? COLORS.panelLight : COLORS.panel;
     const border = !enabled ? COLORS.borderDim : selected ? COLORS.accent : hover ? 0xf0b0b8 : COLORS.border;
-    drawPanel(g, -w / 2, -h / 2, w, h, { fill, border, alpha: 1 });
+    const down = enabled && pressed ? 1 : 0;
+    g.fillStyle(0x1a0710, 1).fillRect(-w / 2 + 2, h / 2 - 2, w - 4, 2);
+    g.fillStyle(mix(border, 0x1a0710, 0.55), 1).fillRect(-w / 2 + 3, h / 2 - 3, w - 6, 2 - down);
+    drawPanel(g, -w / 2, -h / 2 + down, w, h - 2, { fill, border, alpha: 1 });
+    txt.setY(down - 1);
     txt.setColor(!enabled ? COLORS.textDim : selected ? COLORS.gold : opts.color || COLORS.text);
   };
   draw();
@@ -87,9 +118,16 @@ export function button(scene, x, y, w, h, label, onClick, opts = {}) {
   });
   zone.on('pointerout', () => {
     hover = false;
+    pressed = false;
+    draw();
+  });
+  zone.on('pointerdown', () => {
+    pressed = true;
     draw();
   });
   zone.on('pointerup', (pointer) => {
+    pressed = false;
+    draw();
     if (!enabled) return;
     if (pointer && pointer.getDistance && pointer.getDistance() > 24) return;
     Sfx.ui();
@@ -123,24 +161,34 @@ export function floatingBackdrop(scene, count = 18) {
   const W = scene.scale.width;
   const H = scene.scale.height;
   const keys = ['saureus', 'spyogenes', 'paeruginosa', 'calbicans', 'hsv1', 'neutrophil', 'kera', 'tcell', 'nkcell'];
+  // fondo de tejido (dermis) que se desplaza despacio, en vez del negro
+  if (scene.textures.exists('menu_tissue')) {
+    const bg = scene.add.tileSprite(0, 0, W, H, 'menu_tissue').setOrigin(0).setDepth(-6).setTileScale(3);
+    const drift = (_t, dt) => {
+      bg.tilePositionX += dt * 0.004;
+      bg.tilePositionY += dt * 0.002;
+    };
+    scene.events.on('update', drift);
+    scene.events.once('shutdown', () => scene.events.off('update', drift));
+  }
   const items = [];
   for (let i = 0; i < count; i++) {
     const k = keys[i % keys.length];
+    // escala entera y sin giro: así los píxeles no se deforman
     const s = scene.add
       .image(Phaser.Math.Between(0, W), Phaser.Math.Between(0, H), k, 0)
       .setScale(Phaser.Math.Between(2, 4))
-      .setAlpha(0.18)
-      .setDepth(-5);
+      .setAlpha(0.22)
+      .setDepth(-5)
+      .setFlipX(Math.random() < 0.5);
     s.vx = Phaser.Math.FloatBetween(-12, 12);
     s.vy = Phaser.Math.FloatBetween(-8, 8);
-    s.vr = Phaser.Math.FloatBetween(-0.3, 0.3);
     items.push(s);
   }
   const onUpdate = (_t, dt) => {
     for (const s of items) {
       s.x += (s.vx * dt) / 1000;
       s.y += (s.vy * dt) / 1000;
-      s.rotation += (s.vr * dt) / 1000;
       if (s.x < -40) s.x = W + 40;
       if (s.x > W + 40) s.x = -40;
       if (s.y < -40) s.y = H + 40;

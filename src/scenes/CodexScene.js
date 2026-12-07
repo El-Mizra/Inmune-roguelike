@@ -93,10 +93,12 @@ export class CodexScene extends Phaser.Scene {
         g.fillStyle(0x5a2236, 1);
         g.fillRect(lx + 4, y, lw - 8, rowH - 2);
       }
-      if (e.icon && e.found) {
+      if (e.icon) {
         const img = this.add.image(lx + 22, y + rowH / 2 - 1, e.icon, 0);
         const size = Math.max(img.width, img.height);
         img.setScale(size <= 12 && rowH > 24 ? 2 : size <= 26 ? 1 : 0.5);
+        // sin descubrir: solo la silueta, como pista de lo que falta
+        if (!e.found) img.setTintFill(0x12060c).setAlpha(0.85);
       }
       const label = e.found ? e.label : t('undiscovered');
       body(this, lx + 42, y + rowH / 2 - 12, label, rowH > 24 ? 22 : 18, sel ? COLORS.gold : e.found ? COLORS.text : COLORS.textDim, {
@@ -119,8 +121,12 @@ export class CodexScene extends Phaser.Scene {
     };
     const wrap = { wordWrap: { width: dw - 40 } };
     if (!e.found) {
+      if (e.icon) {
+        const img = add(this.add.image(dx + dw - 56, y + 36, e.icon, 0));
+        img.setScale(e.big ? Math.min(2, 88 / Math.max(img.width, img.height)) : 4).setTintFill(0x12060c);
+      }
       add(body(this, dx + 20, y, t('undiscovered'), 30, COLORS.textDim));
-      add(body(this, dx + 20, y + 40, t('undiscoveredHint'), 22, COLORS.textDim, wrap));
+      add(body(this, dx + 20, y + 40, t('undiscoveredHint'), 22, COLORS.textDim, { wordWrap: { width: dw - (e.icon ? 130 : 40) } }));
     } else {
       if (e.icon) {
         const img = add(this.add.image(dx + dw - 56, y + 36, e.icon, 0));

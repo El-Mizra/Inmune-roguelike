@@ -68,6 +68,7 @@ export const CELLS = {
     playable: true,
     unlock: {
       check: (s) => s.runs >= 1,
+      progress: (s) => [s.runs, 1],
       text: { es: 'Completa 1 partida (ganes o pierdas).', en: 'Finish 1 run (win or lose).' },
     },
     texture: 'macrophage',
@@ -136,6 +137,7 @@ export const CELLS = {
     playable: true,
     unlock: {
       check: (s) => (s.kills.hsv1 || 0) + (s.kills.infected || 0) >= 15,
+      progress: (s) => [(s.kills.hsv1 || 0) + (s.kills.infected || 0), 15],
       text: { es: 'Elimina 15 viriones de herpes o células infectadas.', en: 'Eliminate 15 herpes virions or infected cells.' },
     },
     texture: 'nkcell',
@@ -202,6 +204,7 @@ export const CELLS = {
     playable: true,
     unlock: {
       check: (s) => BOSS_IDS.some((id) => (s.kills[id] || 0) >= 1),
+      progress: (s) => [BOSS_IDS.some((id) => (s.kills[id] || 0) >= 1) ? 1 : 0, 1],
       text: { es: 'Derrota a cualquier jefe.', en: 'Defeat any boss.' },
     },
     texture: 'tcell',
@@ -268,6 +271,7 @@ export const CELLS = {
     playable: true,
     unlock: {
       check: (s) => Object.keys(s.kills).filter((id) => memoryTier(id) >= 1).length >= 2,
+      progress: (s) => [Object.keys(s.kills).filter((id) => memoryTier(id) >= 1).length, 2],
       text: { es: 'Alcanza memoria inmunológica nivel 1 contra 2 especies.', en: 'Reach immunological memory tier 1 against 2 species.' },
     },
     texture: 'bcell',
@@ -338,6 +342,14 @@ export const CELLS = {
 export const CELL_ORDER = ['neutrophil', 'macrophage', 'nk', 'tcd8', 'bcell'];
 
 // Una célula se puede elegir si es jugable y cumple su condición de desbloqueo.
+// avance hacia el desbloqueo: [actual, meta]
+export function unlockProgress(id) {
+  const u = CELLS[id].unlock;
+  if (!u || !u.progress) return null;
+  const [a, b] = u.progress({ ...Save.stats, kills: Save.kills });
+  return [Math.min(a, b), b];
+}
+
 export function isUnlocked(id) {
   const c = CELLS[id];
   if (!c.playable) return false;

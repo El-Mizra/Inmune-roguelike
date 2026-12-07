@@ -17,6 +17,9 @@ export function buildStats(cellId, upgradeIds) {
     bonus: { bacteria: 0, gramPos: 0, gramNeg: 0, fungus: 0, virus: 0, biofilm: 0, cancer: 0, infected: 0 },
     fissionMult: 1,
     enemySlow: 1,
+    burn: 0, // fracción del daño que se aplica después como quemadura (H₂O₂)
+    killRush: 0, // impulso al eliminar (C5a)
+    pyro: 0, // onda al eliminar (inflamasoma)
     cellShield: 0,
     atpRegen: 3,
     skillCost: cell.skill.cost,
@@ -69,6 +72,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const prevMax = this.stats.maxHp;
     this.stats = buildStats(this.run.cellId, this.run.upgrades);
     if (this.stats.maxHp > prevMax) this.heal(this.stats.maxHp - prevMax);
+    this.hp = Math.min(this.hp, this.stats.maxHp);
   }
 
   heal(n) {
@@ -130,13 +134,18 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return (this.stats.targetRange || this.stats.range) * 1.15;
   }
 
+  // C5a: tras eliminar a un microbio, la célula se acelera un momento
+  rushMult(gt) {
+    return gt < (this.rushUntil || 0) ? 1 + this.stats.killRush : 1;
+  }
+
   canFire(gt) {
     return gt >= this.nextFire;
   }
 
   fire(gt, dirX, dirY) {
     const buff = this.buffed(gt);
-    this.nextFire = gt + 1000 / (this.stats.fireRate * (buff ? 1.4 : 1));
+    this.nextFire = gt + 1000 / (this.stats.fireRate * (buff ? 1.4 : 1) * this.rushMult(gt));
     const scene = this.scene;
     const base = Math.atan2(dirY, dirX);
     if (this.cell.weapon.type === 'melee') {
@@ -209,10 +218,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return true;
   }
 
-  hurt(gt, amount) {
+  // src: especie que causó el daño (para decir en el resultado quién te venció)
+  hurt(gt, amount, src = null) {
     if (this.scene.cheats?.god) return false;
     if (this.dead || gt < this.invulnUntil) return false;
     this.lastHurt = gt;
+    if (src) this.lastHitBy = src;
     this.invulnUntil = gt + 900;
     let left = amount;
     if (this.armor > 0) {
@@ -230,6 +241,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       /* sin vibración */
     }
     this.scene.cameras.main.shake(120, 0.006);
+    this.scene.hitStop?.(this.hp <= 0 ? 160 : 70);
     this.setTintFill(0xffffff);
     this.scene.time.delayedCall(70, () => {
       if (!this.active) return;

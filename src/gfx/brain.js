@@ -204,7 +204,7 @@ function drawRabies(p, f) {
 
 // ---------- Glioblastoma: masa con necrosis central y empalizada de núcleos ----------
 const GLIO = ['#3a1e4e', '#5e3478', '#8a5aa8', '#c8a0e0'];
-const GLIO_DARK = ['#2a1238', '#3e1e56', '#5a3278', '#7a4e9a'];
+const GLIO_DARK = ['#40205a', '#62358a', '#9060b8', '#c890e8'];
 function drawGlioblastoma(p, f) {
   const R = rng(4242);
   const c = 28;
@@ -255,7 +255,8 @@ function drawGlioblastoma(p, f) {
   p.speckle('#2a1418', 10, R, ['#5e464e', '#806670']);
   p.speckle('#c09aa8', 6, R, ['#5e464e', '#806670']);
   // brillo húmedo en la parte alta de la masa
-  for (const [x, y] of [[18, 13], [19, 12], [21, 11], [16, 15]]) p.set(x, y, '#a878c8');
+  for (const [x, y] of [[18, 13], [19, 12], [21, 11], [16, 15]]) p.set(x, y, '#e0b8ff');
+  p.rim('#e0b8ff');
   p.outline('#0e0614');
 }
 
@@ -323,7 +324,8 @@ export function generateBrainTextures(scene) {
   makeTexture(scene, 'gliocell', 13, 13, 2, drawGlioCell);
   makeTexture(scene, 'neuron', 16, 16, 1, drawNeuron);
   makeTexture(scene, 'neuron_infected', 17, 17, 2, drawNeuronInfected);
-  makeTexture(scene, 'bleb', 6, 6, 1, orb(['#8a2a4a', '#d0607e', '#ffb0c8', '#ffffff'], 2.2, 6));
+  // vesículas de membrana con endotoxina (LOS): verde amarillento, para no confundirlas con los gránulos del neutrófilo
+  makeTexture(scene, 'bleb', 6, 6, 1, orb(['#4a5a10', '#8a9a24', '#c8d860', '#f4ffc8'], 2.2, 6));
   makeTexture(scene, 'saliva', 6, 6, 1, orb(['#3a6a7a', '#7ab0c0', '#c8f0f8', '#ffffff'], 2.2, 6));
   makeTexture(scene, 'glioshot', 7, 7, 1, orb(['#3a1e4e', '#7a4aa0', '#c08ae0', '#f4e0ff'], 2.6, 7));
 }

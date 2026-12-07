@@ -125,5 +125,9 @@ export const NODE_ITEMS = [
   ...Object.keys(HELPERS).map((h) => ({ id: `helper_${h}`, helper: h, cost: { platelet: 35, dendritic: 40, complement: 50, mast: 40 }[h] })),
 ];
 
+// La molécula al azar sube de precio con cada compra en la partida: así
+// comprarla es una decisión y no se acaba con todas las mejoras.
+export const moleculeCost = (bought = 0) => [45, 65, 90, 120][bought] ?? 120 + 30 * (bought - 3);
+
 // Precio de una vacuna (célula dendrítica de la médula ósea).
 export const vaccineCost = (def) => (def.boss ? 80 : 40);

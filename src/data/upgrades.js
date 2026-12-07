@@ -177,6 +177,52 @@ export const UPGRADES = {
       s.skillDuration *= 1.35;
     },
   },
+  // --- mejoras con mecánicas propias (v0.8): al golpear, al eliminar y con contrapartida ---
+  h2o2: {
+    name: { es: 'Peróxido de hidrógeno', en: 'Hydrogen peroxide' },
+    effect: { es: 'Tus golpes queman: +35% del daño durante 1,5 s', en: 'Your hits burn: +35% of the damage over 1.5 s' },
+    fact: {
+      es: 'La NADPH oxidasa fabrica superóxido, que se convierte en H₂O₂: cruza las membranas y daña el ADN y las proteínas del microbio desde dentro.',
+      en: 'NADPH oxidase makes superoxide, which turns into H₂O₂: it crosses membranes and damages the microbe’s DNA and proteins from the inside.',
+    },
+    apply: (s) => {
+      s.burn += 0.35;
+    },
+  },
+  c5a: {
+    name: { es: 'Anafilatoxina C5a', en: 'Anaphylatoxin C5a' },
+    effect: { es: 'Al eliminar: +25% cadencia y velocidad durante 2 s', en: 'On kill: +25% fire rate and speed for 2 s' },
+    fact: {
+      es: 'Fragmento que se libera cuando el complemento ataca a un microbio. Es una de las señales más potentes para atraer y activar neutrófilos.',
+      en: 'A fragment released when complement attacks a microbe. It is one of the strongest signals for attracting and activating neutrophils.',
+    },
+    apply: (s) => {
+      s.killRush += 0.25;
+    },
+  },
+  nlrp3: {
+    name: { es: 'Inflamasoma NLRP3', en: 'NLRP3 inflammasome' },
+    effect: { es: 'Al eliminar a un microbio, una onda inflamatoria daña a los cercanos', en: 'Killing a microbe sends out an inflammatory wave that hurts those nearby' },
+    fact: {
+      es: 'Anillo de proteínas que detecta señales de peligro y activa la caspasa-1: libera IL-1β y puede hacer estallar la célula (piroptosis), avisando a todo el tejido.',
+      en: 'A ring of proteins that senses danger signals and turns on caspase-1: it releases IL-1β and can make the cell burst (pyroptosis), alerting the whole tissue.',
+    },
+    apply: (s) => {
+      s.pyro += 1;
+    },
+  },
+  storm: {
+    name: { es: 'Tormenta de citocinas', en: 'Cytokine storm' },
+    effect: { es: '+50% de daño, pero −1 de integridad máxima', en: '+50% damage, but −1 max integrity' },
+    fact: {
+      es: 'Cuando el sistema inmune reacciona de más inunda el cuerpo de citocinas y daña sus propios tejidos. Ocurre en la sepsis y en casos graves de gripe o COVID-19.',
+      en: 'When the immune system overreacts it floods the body with cytokines and damages its own tissues. It happens in sepsis and in severe flu or COVID-19.',
+    },
+    apply: (s) => {
+      s.damage *= 1.5;
+      s.maxHp = Math.max(2, s.maxHp - 1);
+    },
+  },
 };
 
 export const UPGRADE_IDS = Object.keys(UPGRADES);

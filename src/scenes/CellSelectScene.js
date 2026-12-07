@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { t, L } from '../systems/i18n.js';
-import { CELLS, CELL_ORDER, isUnlocked } from '../data/cells.js';
+import { CELLS, CELL_ORDER, isUnlocked, unlockProgress } from '../data/cells.js';
 import { title, body, button, panel, fadeIn, restartOnResize, floatingBackdrop, drawPanel, COLORS, FONT_TITLE } from '../systems/ui.js';
 import { newRun } from './GameScene.js';
 import { Save } from '../systems/storage.js';
@@ -54,6 +54,13 @@ export class CellSelectScene extends Phaser.Scene {
         .setOrigin(0.5, 0);
       if (!isUnlocked(id)) {
         this.add.text(x + cw / 2, cy + 14, t(c.playable ? 'lockedCell' : 'locked'), { fontFamily: FONT_TITLE, fontSize: '10px', color: COLORS.textDim }).setOrigin(0.5);
+        // barra de avance hacia el desbloqueo
+        const pr = c.playable && unlockProgress(id);
+        if (pr) {
+          const bw = cw - 28;
+          g.fillStyle(0x1a0710, 1).fillRect(x + 14, cy + ch - 12, bw, 5);
+          g.fillStyle(COLORS.accent, 1).fillRect(x + 14, cy + ch - 12, Math.round((bw * pr[0]) / pr[1]), 5);
+        }
       }
       const z = this.add.zone(x, cy, cw, ch).setOrigin(0).setInteractive({ useHandCursor: true });
       z.on('pointerup', () => {
@@ -103,7 +110,8 @@ export class CellSelectScene extends Phaser.Scene {
       made.forEach((o) => o.destroy());
     }
     if (c.playable && !isUnlocked(this.selected)) {
-      body(this, px + 16, py + ph - 34, `${t('unlockReq')}: ${L(c.unlock.text)}`, 22, COLORS.gold, wrap);
+      const pr = unlockProgress(this.selected);
+      body(this, px + 16, py + ph - 34, `${t('unlockReq')}: ${L(c.unlock.text)}${pr && pr[1] > 1 ? ` (${pr[0]}/${pr[1]})` : ''}`, 22, COLORS.gold, wrap);
     }
 
     button(this, W / 2 - 230, H - 36, 200, 44, t('back'), () => this.scene.start('Menu'), { size: 11 });

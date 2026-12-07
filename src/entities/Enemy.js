@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ENEMIES } from '../data/enemies.js';
 import { Sfx } from '../systems/sfx.js';
+import { DIAGONAL_ANIMS } from '../gfx/sprites.js';
 
 const ANIMS = {
   saureus: 'saureus_idle',
@@ -40,7 +41,10 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     scene.add.existing(this);
     scene.physics.add.existing(this);
     scene.enemies.add(this);
-    const hpMult = def.boss ? 1 : scene.hpMult;
+    // los jefes crecen con el poder de la célula (+4,5% por mejora, hasta +60%)
+    // para que no se derritan al final de la partida
+    const bossMult = Math.min(1.6, 1 + 0.045 * (scene.run?.upgrades?.length || 0));
+    const hpMult = def.boss ? bossMult : scene.hpMult;
     this.maxHp = Math.round(def.hp * hpMult * (opts.hpMult || 1));
     this.hp = this.maxHp;
     this.tags = def.tags;
@@ -50,6 +54,10 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.body.setCircle(def.radius, w / 2 - def.radius, h / 2 - def.radius);
     this.setDepth(8);
     if (ANIMS[id]) this.play(ANIMS[id]);
+    this.bodyR = def.radius;
+    // ¿apunta en 8 direcciones con cuadros diagonales? (ver `rotation`)
+    this.octant = !!DIAGONAL_ANIMS[def.texture] && scene.textures.exists(`${def.texture}_d`);
+    this.diag = false;
     this.slowUntil = 0;
     this.slowFactor = 1;
     this.phase = Math.random() * 1000;
@@ -77,6 +85,38 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     return a;
   }
 
+  // Los enemigos alargados apuntan en 8 direcciones: girar 90° no deforma la
+  // rejilla de píxeles, y para las diagonales se usan cuadros pre-girados 45°
+  // (RotSprite, `<textura>_d`). `aim` guarda el ángulo pedido sin redondear.
+  get rotation() {
+    return this._rotation;
+  }
+
+  set rotation(v) {
+    this.aim = v;
+    if (!this.octant) {
+      this._rotation = Phaser.Math.Angle.Wrap(v);
+      return;
+    }
+    const o = ((Math.round(v / (Math.PI / 4)) % 8) + 8) % 8;
+    const diag = o % 2 === 1;
+    this._rotation = Phaser.Math.Angle.Wrap(Math.floor(o / 2) * (Math.PI / 2));
+    if (diag !== this.diag) this.setDiagonal(diag);
+  }
+
+  setDiagonal(diag) {
+    this.diag = diag;
+    const cur = this.anims.currentAnim;
+    if (cur) {
+      const base = cur.key.replace(/_d$/, '');
+      const key = diag ? `${base}_d` : base;
+      const idx = this.anims.currentFrame ? this.anims.currentFrame.index - 1 : 0;
+      if (this.scene.anims.exists(key)) this.play({ key, startFrame: idx });
+    } else this.setTexture(diag ? `${this.def.texture}_d` : this.def.texture, this.frame.name);
+    const r = this.bodyR;
+    if (this.body) this.body.setCircle(r, this.width / 2 - r, this.height / 2 - r);
+  }
+
   distTo(o) {
     return Phaser.Math.Distance.Between(this.x, this.y, o.x, o.y);
   }
@@ -87,10 +127,16 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   shoot(angle, texture, speed, damage = 1) {
-    this.scene.fireEnemyBullet(this.x, this.y, angle, texture, speed, damage);
+    this.scene.fireEnemyBullet(this.x, this.y, angle, texture, speed, damage, this.id);
   }
 
   tick(dt) {
+    this.updateBurn();
+    if (!this.active) return;
+    if (this.squashUntil && this.gt >= this.squashUntil) {
+      this.squashUntil = 0;
+      this.setScale(1);
+    }
     const fn = this[`ai_${this.id}`];
     if (this.gt < (this.knockUntil || 0)) {
       // empujado (onda de TNF-α): deja que la inercia actúe antes de volver a su IA
@@ -137,13 +183,40 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (opsonized) dmg *= 1.3;
     if (this.isHypha) dmg *= source === 'net' ? 3 : 0.5;
     this.hp -= dmg;
-    this.scene.showDamage(this.x, this.y - this.height / 2, dmg);
+    const burn = source === 'burn';
+    this.scene.showDamage(this.x, this.y - this.height / 2, dmg, burn);
+    if (burn) {
+      // la quemadura no destella ni suena (si no, sería un ruido constante)
+      if (this.hp <= 0) this.die();
+      return;
+    }
     this.setTintFill(0xffffff);
+    // se aplasta un instante al recibir el golpe (solo si no está escalado por otra cosa)
+    if (!this.def.boss && this.scaleX === 1 && this.scaleY === 1 && this.hp > 0) {
+      this.setScale(1.18, 0.84);
+      this.squashUntil = this.gt + 70;
+    }
     this.scene.time.delayedCall(50, () => {
       if (this.active) this.restoreTint();
     });
     Sfx.hit();
     if (this.hp <= 0) this.die();
+  }
+
+  // H₂O₂: reparte `amount` de daño en 3 golpes durante 1,5 s (se acumula)
+  ignite(amount) {
+    if (amount <= 0 || this.dying) return;
+    const left = (this.burnTicks || 0) * (this.burnPer || 0);
+    this.burnTicks = 3;
+    this.burnPer = (left + amount) / 3;
+    if (!this.nextBurn || this.nextBurn < this.gt) this.nextBurn = this.gt + 500;
+  }
+
+  updateBurn() {
+    if (!this.burnTicks || this.gt < this.nextBurn) return;
+    this.burnTicks -= 1;
+    this.nextBurn = this.gt + 500;
+    this.takeDamage(this.burnPer, 'burn');
   }
 
   restoreTint() {
@@ -384,7 +457,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.setVelocity(Math.cos(a) * s, Math.sin(a) * s);
     if (this.gt >= this.nextPuddle) {
       this.nextPuddle = this.gt + 2800;
-      this.scene.spawnHazard(this.x, this.y, 16, 3500, { color: 0x6a9a2a });
+      this.scene.spawnHazard(this.x, this.y, 16, 3500, { color: 0x6a9a2a, src: this.id });
     }
   }
 
@@ -480,7 +553,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       if (this.gt >= this.stateUntil) {
         this.state = 'glide';
         this.stateUntil = this.gt + 460;
-        const a = this.rotation + (this.hostTarget ? 0 : (Math.random() - 0.5) * 0.35);
+        const a = (this.aim ?? this.rotation) + (this.hostTarget ? 0 : (Math.random() - 0.5) * 0.35);
         const s = this.speedNow();
         this.setVelocity(Math.cos(a) * s, Math.sin(a) * s);
         this.rotation = a;

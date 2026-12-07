@@ -142,6 +142,37 @@ const ICONS = {
     }
     p.blob(8, 8, 3, VIOLET);
   },
+  // gota de agua oxigenada con burbujas
+  h2o2(p) {
+    p.blob(8, 10, 4.6, BLUE);
+    for (let y = 2; y < 7; y++) p.line(8 - (y - 2) * 0.6, y, 8 + (y - 2) * 0.6, y, BLUE[1]);
+    p.set(8, 2, BLUE[2]);
+    p.set(6, 8, BLUE[3]);
+    p.set(6, 9, BLUE[3]);
+    p.disc(12.5, 4, 1.2, '#e8f8ff');
+    p.disc(3, 5, 0.8, '#e8f8ff');
+  },
+  // fragmento C5a con estela de velocidad
+  c5a(p) {
+    for (const [y, l] of [[5, 5], [8, 7], [11, 5]]) p.line(1, y, l, y, ORANGE[2]);
+    p.blob(10.5, 8, 3.8, ORANGE);
+    p.set(9, 6, ORANGE[3]);
+  },
+  // inflamasoma: anillo de 7 piezas con la caspasa en el centro
+  nlrp3(p) {
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 - Math.PI / 2;
+      p.blob(8 + Math.cos(a) * 5, 8 + Math.sin(a) * 5, 1.6, RED);
+    }
+    p.blob(8, 8, 1.8, ORANGE);
+  },
+  // tormenta: remolino rojo con un rayo
+  storm(p) {
+    for (const [y, x0, x1] of [[3, 2, 14], [6, 4, 13], [9, 5, 11], [12, 7, 10]]) p.line(x0, y, x1, y, y % 2 ? RED[1] : RED[2]);
+    p.line(9, 1, 6, 7, '#fff0a0');
+    p.line(6, 7, 10, 7, '#fff0a0');
+    p.line(10, 7, 7, 14, '#fff0a0');
+  },
 };
 
 export function generateUpgradeIcons(scene) {

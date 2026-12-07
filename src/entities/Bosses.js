@@ -57,7 +57,7 @@ export class MRSABoss extends Enemy {
     this.shards = this.shards.filter((s) => s.active);
     // mientras haya biopelícula, el daño recibido se reduce
     this.dmgTakenMult = this.shards.length ? 0.5 : 1;
-    if (this.shards.length) this.setTint(0xb8d070);
+    if (this.shards.length) this.setTint(0xd8f0b0);
     else this.clearTint();
 
     // órbita de la biopelícula
@@ -90,7 +90,7 @@ export class MRSABoss extends Enemy {
       this.pvl.g.fillStyle(0xff3b3b, 0.12 + k * 0.18);
       this.pvl.g.fillCircle(this.x, this.y, 60 * Math.min(1, k));
       if (k >= 1) {
-        if (Phaser.Math.Distance.Between(this.x, this.y, p.x, p.y) < 60) p.hurt(this.gt, 1);
+        if (Phaser.Math.Distance.Between(this.x, this.y, p.x, p.y) < 60) p.hurt(this.gt, 1, this.id);
         this.scene.cameras.main.shake(100, 0.004);
         this.pvl.g.destroy();
         this.pvl = null;
@@ -127,7 +127,7 @@ export class MRSABoss extends Enemy {
   }
 
   restoreTint() {
-    if (this.shards.length) this.setTint(0xb8d070);
+    if (this.shards.length) this.setTint(0xd8f0b0);
     else this.clearTint();
   }
 
@@ -410,7 +410,7 @@ export class CDiffBoss extends Enemy {
         const spots = [[0, 0], [50, 20], [-45, -30]];
         for (const [dx, dy] of spots) {
           const pt = this.scene.clampToRoom(this.room, p.x + dx, p.y + dy);
-          this.scene.spawnHazard(pt.x, pt.y, 26, 4200, { telegraph: 900, color: 0x8ac04a });
+          this.scene.spawnHazard(pt.x, pt.y, 26, 4200, { telegraph: 900, color: 0x8ac04a, src: this.id });
         }
         this.scene.floatText(this.x, this.y - 30, this.scene.lang === 'es' ? 'Toxinas A y B' : 'Toxins A and B', '#a8d85a');
       } else {
@@ -420,7 +420,7 @@ export class CDiffBoss extends Enemy {
         for (let i = 0; i < 4; i++) {
           const a = (i / 4) * Math.PI * 2 + 0.4;
           const pt = this.scene.clampToRoom(this.room, this.x + Math.cos(a) * 55, this.y + Math.sin(a) * 55);
-          this.scene.spawnHazard(pt.x, pt.y, 22, 3300, { telegraph: 600, color: 0xb0a070 });
+          this.scene.spawnHazard(pt.x, pt.y, 22, 3300, { telegraph: 600, color: 0xb0a070, src: this.id });
         }
         this.scene.floatText(this.x, this.y - 30, this.scene.lang === 'es' ? 'Esporulación' : 'Sporulation', '#e0d8b0');
       }
@@ -495,7 +495,7 @@ export class RabiesBoss extends Enemy {
         g.lineBetween(ax.x1, ax.y1, ax.x2, ax.y2);
         g.lineStyle(3, 0xf0d8ff, 0.95);
         g.lineBetween(ax.x1, ax.y1, ax.x2, ax.y2);
-        if (!p.dead && distToSegment(p.x, p.y, ax) < 7) p.hurt(this.gt, 1);
+        if (!p.dead && distToSegment(p.x, p.y, ax) < 7) p.hurt(this.gt, 1, this.id);
       } else ax.done = true;
     }
     this.axons = this.axons.filter((a) => !a.done);
@@ -652,7 +652,7 @@ export class GlioblastomaBoss extends Enemy {
               if (!this.active || this.scene.ending) return;
               const d = 22 + step * 14;
               const pt = this.scene.clampToRoom(this.room, this.x + Math.cos(a) * d, this.y + Math.sin(a) * d);
-              this.scene.spawnHazard(pt.x, pt.y, 9, 1300, { telegraph: 380, color: 0x9a5ac0 });
+              this.scene.spawnHazard(pt.x, pt.y, 9, 1300, { telegraph: 380, color: 0x9a5ac0, src: this.id });
             });
           }
         }

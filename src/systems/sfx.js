@@ -145,6 +145,11 @@ export const Sfx = {
     tone({ freq: 90, to: 60, dur: 0.8, type: 'sawtooth', vol: 0.3 });
     tone({ freq: 135, to: 90, dur: 0.8, type: 'square', vol: 0.15 });
   },
+  // fanfarria corta al superar una zona
+  victory() {
+    [523, 659, 784, 1047].forEach((f, i) => tone({ freq: f, dur: i === 3 ? 0.5 : 0.14, type: 'square', vol: 0.18, delay: i * 0.11 }));
+    [392, 494, 587, 784].forEach((f, i) => tone({ freq: f, dur: i === 3 ? 0.5 : 0.14, type: 'triangle', vol: 0.2, delay: i * 0.11 }));
+  },
   split() {
     tone({ freq: 500, to: 700, dur: 0.06, type: 'sine', vol: 0.12 });
   },

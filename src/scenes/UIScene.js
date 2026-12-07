@@ -30,6 +30,8 @@ export class UIScene extends Phaser.Scene {
     this.hud = this.add.graphics();
     this.mini = this.add.graphics();
     this.bossG = this.add.graphics();
+    // flechas en el borde hacia los enemigos que quedan fuera de la cámara
+    this.offG = this.add.graphics().setDepth(-1);
     this.tg = this.add.graphics();
     this.icons = [
       this.add.image(0, 0, 'icon_heart').setScale(2).setOrigin(0),
@@ -120,8 +122,17 @@ export class UIScene extends Phaser.Scene {
     };
     this.events.on('floorchanged', onFloor);
     this.events.once('shutdown', () => this.events.off('floorchanged', onFloor));
+    // Durante el combate solo sale un aviso de una línea; la ficha completa
+    // espera a que se limpie la sala para no tapar la pelea.
+    this.discMini = this.add.text(14, 106, '', { fontFamily: FONT_BODY, fontSize: '22px', color: COLORS.gold, stroke: '#12060c', strokeThickness: 4 }).setAlpha(0);
     on('discover', (id) => {
       this.discoverQueue.push(id);
+      if (this.inCombat()) {
+        this.discMini.setText(`★ ${t('newPathogenShort')} ${N(ENEMIES[id])}`);
+        this.tweens.killTweensOf(this.discMini);
+        this.discMini.setAlpha(0);
+        this.tweens.add({ targets: this.discMini, alpha: 1, duration: 200, hold: 2600, yoyo: true });
+      }
       if (!this.discBusy) this.nextDiscover();
     });
     this.events.once('shutdown', () => {
@@ -197,8 +208,12 @@ export class UIScene extends Phaser.Scene {
     if (!this.gameRunning()) return;
     const W = this.W;
     if (p.x > (Save.settings.debug ? this.debugZone.x : this.pauseZone.x) - 6 && p.y < 60) return;
-    const r = this.tutPanel.visible && this.tutRect;
+    // los pasos del tutorial se tocan; los consejos dejan pasar el toque al
+    // joystick (solo la × los cierra)
+    const r = this.tutPanel.visible && this.tutMode !== 'tip' && this.tutRect;
     if (r && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return;
+    const sk = this.tutMode === 'tip' && this.tutRect;
+    if (sk && p.x >= sk.x + sk.w - 44 && p.x <= sk.x + sk.w && p.y >= sk.y && p.y <= sk.y + 34) return;
     if (Phaser.Math.Distance.Between(p.x, p.y, this.btnSkill.x, this.btnSkill.y) < this.btnSkill.r + 10) {
       Controls.skillQueued = true;
       this.skillFlash = 150;
@@ -298,6 +313,7 @@ export class UIScene extends Phaser.Scene {
     this.drawHud();
     this.drawMinimap();
     this.drawBoss();
+    this.drawOffscreen();
     this.drawTouch(dt);
   }
 
@@ -344,6 +360,13 @@ export class UIScene extends Phaser.Scene {
     }
     // fila 4: proteínas (en la médula ósea, citocinas)
     this.protText.setText(this.gs.isHub ? `${t('citos')}: ${Save.citos}` : `${this.gs.run.proteins}`);
+    // con proteínas para un acompañante, el número se pone dorado y late: ¡ve al ganglio!
+    const rich = !this.gs.isHub && this.gs.run.proteins >= 35;
+    if (rich !== this.protRich) {
+      this.protRich = rich;
+      this.protText.setColor(rich ? COLORS.gold : '#a8e08a');
+    }
+    this.protText.setAlpha(rich ? 0.7 + 0.3 * Math.sin(this.time.now * 0.006) : 1);
     this.floorText.setText(this.gs.isHub ? t('marrow') : `${t('floor')} ${floorLabel(this.gs.floorIndex)}`);
     this.protIcon.setVisible(!this.gs.isHub);
 
@@ -433,6 +456,51 @@ export class UIScene extends Phaser.Scene {
       g.fillTriangle(dx + 11, dy + 31, dx + 29, dy + 31, dx + 20, dy + 15);
       g.fillStyle(0x2a0f1c, 1);
       g.fillRect(dx + 15, dy + 7, 10, 3);
+    }
+  }
+
+  // En el celular la cámara se acerca y parte de la sala queda fuera: una
+  // flecha en el borde señala a cada enemigo que no se ve (la del jefe, más grande).
+  drawOffscreen() {
+    const g = this.offG;
+    g.clear();
+    const gs = this.gs;
+    const room = gs.currentRoom;
+    if (!room || !room.active || gs.player.dead) return;
+    const cam = gs.cameras.main;
+    const v = cam.worldView;
+    const z = cam.zoom;
+    const W = this.W;
+    const H = this.H;
+    const cx = W / 2;
+    const cy = H / 2;
+    const m = 18;
+    const list = [];
+    for (const e of gs.enemies.getChildren()) {
+      if (!e.active || e.dying || e.room !== room || !e.visible || e.alpha < 0.5) continue;
+      const sx = (e.x - v.x) * z;
+      const sy = (e.y - v.y) * z;
+      if (sx > -4 && sx < W + 4 && sy > -4 && sy < H + 4) continue;
+      list.push({ e, sx, sy, d: (sx - cx) ** 2 + (sy - cy) ** 2 });
+    }
+    list.sort((a, b) => a.d - b.d);
+    const pulse = 0.65 + 0.35 * Math.sin(this.time.now * 0.008);
+    for (const { e, sx, sy } of list.slice(0, 10)) {
+      const dx = sx - cx;
+      const dy = sy - cy;
+      // punto del borde (con margen) en la dirección del enemigo
+      const k = Math.min((W / 2 - m) / Math.max(1e-3, Math.abs(dx)), (H / 2 - m) / Math.max(1e-3, Math.abs(dy)));
+      const x = cx + dx * k;
+      const y = cy + dy * k;
+      const a = Math.atan2(dy, dx);
+      const boss = e === gs.boss;
+      const L = boss ? 16 : 10;
+      const Wd = boss ? 10 : 6;
+      const tip = [x + Math.cos(a) * L * 0.6, y + Math.sin(a) * L * 0.6];
+      const b1 = [x + Math.cos(a + 2.5) * Wd, y + Math.sin(a + 2.5) * Wd];
+      const b2 = [x + Math.cos(a - 2.5) * Wd, y + Math.sin(a - 2.5) * Wd];
+      g.fillStyle(0x1a0710, 0.8).fillTriangle(tip[0] + 1, tip[1] + 2, b1[0] + 1, b1[1] + 2, b2[0] + 1, b2[1] + 2);
+      g.fillStyle(boss ? 0xff6b6b : 0xffb0b8, (boss ? 1 : 0.85) * pulse).fillTriangle(tip[0], tip[1], b1[0], b1[1], b2[0], b2[1]);
     }
   }
 
@@ -582,28 +650,45 @@ export class UIScene extends Phaser.Scene {
   // Panel del tutorial: en la franja libre entre el joystick y los botones
   showTutorial(text, n, total, info) {
     // si había un consejo en pantalla, vuelve a la fila y sale al terminar el tutorial
-    if (this.tutMode === 'tip') this.tipQueue.unshift(this.tutArgs[1]);
+    if (this.tutMode === 'tip') this.tipQueue = [{ text: this.tutArgs[1], at: this.time.now }];
     this.renderTutPanel(info ? 'info' : 'step', text, `${t('tutorial').toUpperCase()} ${n + 1}/${total}`, true);
   }
 
   // Consejo: si hay un paso guiado u otro consejo en pantalla, espera su turno
-  showTip(text) {
+  // Solo espera uno (el más reciente) y se descarta si ya no aplica (más de 12 s en cola).
+  showTip(text, queuedAt = this.time.now) {
+    if (this.time.now - queuedAt > 12000) return;
     if (this.tutMode) {
-      this.tipQueue.push(text);
+      this.tipQueue = [{ text, at: queuedAt }];
+      return;
+    }
+    // no se encima al letrero del piso o del jefe
+    const wait = (this.bannerUntil || 0) - this.time.now;
+    if (wait > 0) {
+      this.tipQueue = [{ text, at: queuedAt }];
+      this.time.delayedCall(wait + 150, () => {
+        if (this.tutMode || !this.tipQueue.length) return;
+        const q = this.tipQueue.shift();
+        this.showTip(q.text, q.at);
+      });
       return;
     }
     this.renderTutPanel('tip', text, t('tipTitle').toUpperCase(), true);
     // tiempo de lectura; solo corre mientras se juega (no detrás de tiendas o mejoras)
-    this.tipLeft = Phaser.Math.Clamp(3500 + text.length * 55, 6500, 12000);
+    this.tipLeft = Phaser.Math.Clamp(3000 + text.length * 50, 6000, 10000);
   }
 
   renderTutPanel(mode, text, heading, fade) {
     this.tutMode = mode;
     this.tutArgs = [mode, text, heading];
-    const left = 230;
-    const right = this.W - 320;
-    const w = Math.max(320, Math.min(520, right - left));
+    const tip = mode === 'tip';
+    // los consejos, arriba al centro (entre el HUD y el minimapa) para no tapar
+    // la pelea; los pasos del tutorial, abajo entre el joystick y los botones
+    const left = tip ? 236 : 230;
+    const right = this.W - (tip ? 166 : 320);
+    const w = Math.max(320, Math.min(tip ? 500 : 520, right - left));
     const cx = right - left >= 300 ? (left + right) / 2 : this.W / 2;
+    this.tutText.setFontSize(tip ? 21 : 24);
     this.tutTitle.setText(heading);
     this.tutSkip.setText(mode === 'tip' ? '×' : `${t('skip')} ›`);
     this.tutSkip.x = w - 12;
@@ -621,7 +706,7 @@ export class UIScene extends Phaser.Scene {
     drawPanel(this.tutG, 0, 0, w, h, { alpha: 0.94, border: mode === 'tip' ? COLORS.green : COLORS.accent });
     this.tutTitle.setColor(mode === 'tip' ? COLORS.green : COLORS.gold);
     const x = Math.round(cx - w / 2);
-    const y = Math.round(Math.max(150, this.H - 150 - h / 2));
+    const y = tip ? (right - left >= 300 ? 8 : 116) : Math.round(Math.max(150, this.H - 150 - h / 2));
     this.tweens.killTweensOf(this.tutPanel);
     this.tutPanel.setPosition(x, y).setVisible(true);
     if (fade) {
@@ -629,8 +714,9 @@ export class UIScene extends Phaser.Scene {
       this.tweens.add({ targets: this.tutPanel, alpha: 1, duration: 250 });
     } else this.tutPanel.setAlpha(1);
     this.tutRect = { x, y, w, h };
-    this.tutZone.setPosition(x, y).setSize(w, h).setInteractive({ useHandCursor: mode !== 'step' });
-    this.tutSkipZone.setPosition(x + w - 96, y).setInteractive({ useHandCursor: true });
+    if (tip) this.tutZone.disableInteractive();
+    else this.tutZone.setPosition(x, y).setSize(w, h).setInteractive({ useHandCursor: mode !== 'step' });
+    this.tutSkipZone.setPosition(x + w - (tip ? 44 : 96), y).setSize(tip ? 44 : 90, 34).setInteractive({ useHandCursor: true });
   }
 
   hideTutPanel() {
@@ -642,7 +728,7 @@ export class UIScene extends Phaser.Scene {
     this.tutSkipZone.disableInteractive();
     // ¿quedan consejos esperando?
     const next = this.tipQueue.shift();
-    if (next) this.time.delayedCall(400, () => this.showTip(next));
+    if (next) this.time.delayedCall(400, () => this.showTip(next.text, next.at));
   }
 
   onTutTap() {
@@ -670,12 +756,30 @@ export class UIScene extends Phaser.Scene {
     this.tweens.add({ targets: this.hint, alpha: 1, duration: 400, hold: 7000, yoyo: true });
   }
 
+  inCombat() {
+    const r = this.gs && this.gs.currentRoom;
+    return !!(r && r.active && !this.gs.ending);
+  }
+
   nextDiscover() {
     // si hay un letrero (piso nuevo, jefe) en pantalla, la ficha sale después
     const wait = (this.bannerUntil || 0) - this.time.now;
     if (wait > 0 && this.discoverQueue.length) {
       this.discBusy = true;
       this.time.delayedCall(wait + 150, () => this.nextDiscover());
+      return;
+    }
+    // en plena pelea, espera a que se limpie la sala (y un momento más, para
+    // que salgan antes los letreros de sala limpia o zona superada)
+    if (this.inCombat() && this.discoverQueue.length) {
+      this.discBusy = true;
+      this.discAfterCombat = true;
+      this.time.delayedCall(400, () => this.nextDiscover());
+      return;
+    }
+    if (this.discAfterCombat && this.discoverQueue.length) {
+      this.discAfterCombat = false;
+      this.time.delayedCall(1300, () => this.nextDiscover());
       return;
     }
     const id = this.discoverQueue.shift();
@@ -689,7 +793,9 @@ export class UIScene extends Phaser.Scene {
     this.discTitle.setText((boss ? t('newBoss') : t('newPathogen')).toUpperCase());
     this.discTitle.setColor(boss ? COLORS.red : COLORS.gold);
     this.discName.setText(N(def));
-    this.discBody.setText(L(def.summary));
+    // con nombres sencillos, el consejo práctico para vencerlo (sin jerga);
+    // con nombres científicos, la descripción de la enciclopedia
+    this.discBody.setText(L(Save.settings.names !== 'science' && def.tip ? def.tip : def.summary));
     this.discBody.y = this.discName.y + this.discName.height + 2;
     // icono grande dentro de su recuadro, sin tapar el texto: x3 los patógenos
     // pequeños y x2 los jefes

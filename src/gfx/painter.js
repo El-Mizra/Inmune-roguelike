@@ -189,6 +189,20 @@ export class Painter {
     }
   }
 
+  // Luz de borde: 1 px claro en el contorno de arriba a la izquierda, para que
+  // las figuras oscuras se lean sobre suelos oscuros. Va antes de outline().
+  rim(c) {
+    const copy = this.px.slice();
+    for (let y = 0; y < this.h; y++) {
+      for (let x = 0; x < this.w; x++) {
+        if (!copy[y * this.w + x]) continue;
+        const up = y === 0 || !copy[(y - 1) * this.w + x];
+        const left = x === 0 || !copy[y * this.w + x - 1];
+        if (up || left) this.px[y * this.w + x] = c;
+      }
+    }
+  }
+
   // Dispersa píxeles de un color dentro de lo ya pintado.
   speckle(color, count, rand, onlyOn = null) {
     let tries = 0;
