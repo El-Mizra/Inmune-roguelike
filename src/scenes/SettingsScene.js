@@ -80,7 +80,7 @@ export class SettingsScene extends Phaser.Scene {
     // dos interruptores en una fila, como el sonido
     body(this, px + 24, py + 368 - 12, t('playLbl'), 24, COLORS.text);
     [
-      ['camera', ['room', 'close'], (v) => `${t('camera')}: ${t(`cam_${v}`)}`],
+      ['view', Save.isTouch ? ['close', 'room'] : ['room', 'close'], (v) => `${t('camera')}: ${t(`cam_${v}`)}`],
       ['fire', ['hold', 'auto'], (v) => `${t('fireLbl')}: ${t(`fire_${v}`)}`],
     ].forEach(([key, vals, label], i) => {
       const cur = vals.includes(s[key]) ? s[key] : vals[0];

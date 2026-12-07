@@ -5,7 +5,7 @@ import { DOOR_FRAME } from '../gfx/sprites.js';
 import { BIG_DECOR } from '../gfx/decor.js';
 import { makeHazardTexture } from '../gfx/fx.js';
 import { makeNetTexture, ringBurst, makeSwipeTexture, makePixelRing } from '../gfx/skillfx.js';
-import { HELPERS, MAX_HELPERS } from '../data/shop.js';
+import { HELPERS, MAX_HELPERS, HELPER_MAX_LV } from '../data/shop.js';
 import { Player, buildStats } from '../entities/Player.js';
 import { CELLS, CELL_ORDER, isUnlocked } from '../data/cells.js';
 import { Enemy } from '../entities/Enemy.js';
@@ -212,7 +212,7 @@ export class GameScene extends Phaser.Scene {
         if (!p.perfectDodge) this.onPerfectDodge();
         return;
       }
-      if (p.hurt(this.gt, b.damage || 1, b.src) && this.run.tips.hurt) this.tip('dodge');
+      p.hurt(this.gt, b.damage || 1, b.src);
       this.killBullet(b);
     });
     this.physics.add.overlap(this.player, this.enemies, (p, e) => {
@@ -226,12 +226,13 @@ export class GameScene extends Phaser.Scene {
     // zoom ENTERO (sin temblor). Por defecto, el mayor en que cabe una sala de
     // combate completa (21×15) con un margen, como en los roguelikes de celular:
     // así los pulgares quedan sobre el vacío de los lados y no tapan la acción.
-    // Ajustes → Cámara → "Cerca" acerca un paso más (la sala ya no cabe de alto).
+    // En celular, por defecto se acerca un paso más ("cerca", la sala ya no cabe
+    // de alto); Ajustes → Juego → Cámara cambia entre "cerca" y "sala".
     const fitZoom = () => {
       const W = this.scale.width;
       const H = this.scale.height;
       const room = Math.max(1, Math.floor(Math.min(H / (15 * TILE + 16), W / (21 * TILE + 32))));
-      cam.setZoom(Save.settings.camera === 'close' ? room + 1 : room);
+      cam.setZoom(Save.settings.view === 'close' ? room + 1 : room);
     };
     fitZoom();
     this.scale.on('resize', fitZoom);
@@ -328,8 +329,6 @@ export class GameScene extends Phaser.Scene {
       else this.events.emit('banner', `${t('floor')} ${floorLabel(this.floorIndex)}`, L(this.zoneDef.name));
       if (this.tut) this.time.delayedCall(this.swapped ? 1400 : 2400, () => this.setTutStep(this.tut.first));
       else if (this.floorIndex === 0 && !this.run.tutorial) this.events.emit('hint', Save.isTouch ? t('controlsTouch') : t('controlsPc'));
-      // consejo al llegar a una zona nueva del cuerpo
-      if (this.floorIndex > 0 && zoneOf(this.floorIndex) !== zoneOf(this.floorIndex - 1)) this.time.delayedCall(2600, () => this.tip('zone'));
     });
   }
 
@@ -1230,7 +1229,6 @@ export class GameScene extends Phaser.Scene {
     else e = new Enemy(this, x, y, id, room, opts);
     if (CODEX_PATHOGENS.includes(id) && !opts.noDiscover && Save.discover(id)) {
       this.events.emit('discover', id);
-      this.tip('discover');
     }
     return e;
   }
@@ -1536,7 +1534,6 @@ export class GameScene extends Phaser.Scene {
     room.waveIndex = 0;
     room.pending = 0;
     this.closeDoors(room);
-    this.tip('combat');
     this.spawnWave(room);
   }
 
@@ -1545,6 +1542,8 @@ export class GameScene extends Phaser.Scene {
     // presupuesto de la oleada: crece con el piso, con un techo suave a partir de la zona 3
     const fl = this.floorIndex;
     let budget = 4 + Math.round(Math.min(fl, 5) * 1.5 + Math.max(0, fl - 5) * 0.6) + Math.min(room.depth, 3) + (room.waveIndex - 1) + this.sepsis.budget;
+    // la sala pequeña trae un par de enemigos menos (si no, se llena demasiado)
+    if (room.shape === 'small') budget -= 2;
     let guard = 0;
     while (budget > 0 && guard++ < 20) {
       const id = this.pickSpecies();
@@ -1589,7 +1588,6 @@ export class GameScene extends Phaser.Scene {
     Sfx.clear();
     const p = this.player;
     this.events.emit('toast', t('roomCleared'));
-    if (room.type === 'combat') this.time.delayedCall(1200, () => this.tip('cleared'));
     this.dropPickup('glucose', p.x + 14, p.y - 6);
     if (Math.random() < 0.3) this.dropPickup('heal', p.x - 14, p.y - 6);
     if (room.hadHostCells) {
@@ -1599,9 +1597,15 @@ export class GameScene extends Phaser.Scene {
         this.dropPickup('heal', p.x, p.y + 14);
       }
     }
+    // plaqueta: cura 1 cada 2 salas (nivel 2: cada sala; nivel 3: también 1 de membrana)
     if (this.hasHelper('platelet') && !this.player.dead) {
-      this.player.heal(1);
-      this.floatText(p.x, p.y - 28, '+1', '#e8b8c8');
+      const lv = this.helperLevel('platelet');
+      this.run.plateletRooms = (this.run.plateletRooms || 0) + 1;
+      if (lv >= 2 || this.run.plateletRooms % 2 === 0) {
+        this.player.heal(1);
+        this.floatText(p.x, p.y - 28, '+1', '#e8b8c8');
+      }
+      if (lv >= 3) this.player.armor = Math.min(this.player.stats.maxArmor, this.player.armor + 1);
     }
     if (room.type === 'boss') this.onBossRoomCleared(room);
   }
@@ -1674,10 +1678,15 @@ export class GameScene extends Phaser.Scene {
     this.swapped = !!swap;
     if (swap) this.player.body.reset(swap.x, swap.y - 2.6 * TILE);
     else this.player.body.reset(cx, cy + 1.5 * TILE);
-    this.spawnVendor(cx - 6 * TILE, cy - TILE, 'stemcell', 'marrow', t('vendorStem'));
-    this.spawnVendor(cx + 6 * TILE, cy - TILE, 'dendritic', 'vaccine', t('vendorVax'));
-    // célula de memoria: guarda todo lo aprendido (abre la enciclopedia)
-    this.spawnVendor(cx - 9 * TILE, cy - 4 * TILE, 'memcell', 'codex', t('codex'), { action: () => this.openCodex() });
+    // la médula se abre poco a poco: en la primera partida solo están el portal,
+    // la diana y las cápsulas; las tiendas y la enciclopedia llegan al terminarla
+    // (antes no hay citocinas que gastar ni microbios que consultar)
+    if (Save.stats.runs > 0 || Save.citos > 0) {
+      this.spawnVendor(cx - 6 * TILE, cy - TILE, 'stemcell', 'marrow', t('vendorStem'));
+      this.spawnVendor(cx + 6 * TILE, cy - TILE, 'dendritic', 'vaccine', t('vendorVax'));
+      // célula de memoria: guarda todo lo aprendido (abre la enciclopedia)
+      this.spawnVendor(cx - 9 * TILE, cy - 4 * TILE, 'memcell', 'codex', t('codex'), { action: () => this.openCodex() });
+    }
     // el termómetro (Sepsis) aparece tras la primera victoria: antes solo era un letrero más
     if (Save.sepsisMax > 0) this.setupThermo(cx + 9 * TILE, cy - 4 * TILE);
     this.setupPods(cx, cy + 5 * TILE);
@@ -1915,19 +1924,50 @@ export class GameScene extends Phaser.Scene {
     return this.run.helpers.includes(id);
   }
 
+  helperLevel(id) {
+    return (this.run.helperLv && this.run.helperLv[id]) || 1;
+  }
+
+  removeHelperObjs(id) {
+    for (const o of this.helperObjs || []) if (o.helper === id) o.destroy();
+    this.helperObjs = (this.helperObjs || []).filter((o) => o.helper !== id);
+  }
+
   addHelper(id, fromSave = false) {
-    if (!fromSave) {
-      if (this.run.helpers.length >= MAX_HELPERS || this.hasHelper(id)) return;
-      this.run.helpers.push(id);
-    }
+    const run = this.run;
+    run.helperLv = run.helperLv || {};
     const p = this.player;
+    if (!fromSave) {
+      if (this.hasHelper(id)) {
+        // repetido: sube de nivel
+        const lv = this.helperLevel(id);
+        if (lv >= HELPER_MAX_LV) return;
+        run.helperLv[id] = lv + 1;
+        this.floatText(p.x, p.y - 22, `${t('level')} ${lv + 1}`, '#8ee0b0');
+        if (id === 'complement') {
+          this.removeHelperObjs(id);
+          this.addHelper(id, true);
+        }
+        return;
+      }
+      // huecos llenos: el nuevo reemplaza al más antiguo
+      if (run.helpers.length >= MAX_HELPERS) {
+        const old = run.helpers.shift();
+        delete run.helperLv[old];
+        this.removeHelperObjs(old);
+      }
+      run.helpers.push(id);
+      run.helperLv[id] = 1;
+    }
     this.helperObjs = this.helperObjs || [];
     if (id === 'complement') {
-      // dos esferas orbitando
-      for (let i = 0; i < 2; i++) {
+      // esferas orbitando: 2, más 1 por nivel
+      const n = 1 + this.helperLevel(id);
+      for (let i = 0; i < n; i++) {
         const o = this.add.image(p.x, p.y, 'h_orb').setDepth(11);
         o.helper = id;
         o.slot = i;
+        o.count = n;
         this.helperObjs.push(o);
       }
       return;
@@ -1956,7 +1996,7 @@ export class GameScene extends Phaser.Scene {
     const targets = this.enemies.getChildren().filter((e) => e.active && !e.dying && (!room || e.room === room));
     for (const o of objs) {
       if (o.helper === 'complement') {
-        const a = this.gt * 0.004 + o.slot * Math.PI;
+        const a = this.gt * 0.004 + (o.slot * Math.PI * 2) / (o.count || 2);
         o.x = p.x + Math.cos(a) * 22;
         o.y = p.y + Math.sin(a) * 22;
         for (const e of targets) {
@@ -1969,7 +2009,7 @@ export class GameScene extends Phaser.Scene {
           if (b.active && Phaser.Math.Distance.Between(o.x, o.y, b.x, b.y) < 6) this.killBullet(b);
         }
       } else if (o.helper === 'dendritic' && this.gt >= o.next && room) {
-        o.next = this.gt + 3000;
+        o.next = this.gt + [3000, 2200, 1500][this.helperLevel('dendritic') - 1];
         let best = null;
         let bd = 160;
         for (const e of targets) {
@@ -1987,14 +2027,16 @@ export class GameScene extends Phaser.Scene {
           this.tweens.add({ targets: g, alpha: 0, duration: 300, onComplete: () => g.destroy() });
         }
       } else if (o.helper === 'mast' && this.gt >= o.next && room) {
-        const near = targets.filter((e) => Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y) < 80);
+        const lv = this.helperLevel('mast');
+        const reach = [80, 92, 104][lv - 1];
+        const near = targets.filter((e) => Phaser.Math.Distance.Between(p.x, p.y, e.x, e.y) < reach);
         if (near.length) {
-          o.next = this.gt + 6000;
+          o.next = this.gt + [6000, 4800, 3600][lv - 1];
           for (const e of near) {
             e.slowUntil = this.gt + 2000;
             e.slowFactor = 0.5;
           }
-          ringBurst(this, p.x, p.y, 6, 80, 0xc48ad6, 450, 11);
+          ringBurst(this, p.x, p.y, 6, reach, 0xc48ad6, 450, 11);
           this.floatText(o.x, o.y - 10, this.lang === 'es' ? 'Histamina' : 'Histamine', '#e8b0ff');
         }
       }
@@ -2102,13 +2144,11 @@ export class GameScene extends Phaser.Scene {
     it.collected = true;
     const p = this.player;
     if (it.kind === 'protein') {
-      this.tip('protein');
       this.run.proteins += 1;
       Sfx.pickup();
       it.destroy();
       return;
     }
-    this.tip('pickup');
     if (it.kind === 'glucose') {
       p.addAtp(35);
       this.floatText(p.x, p.y - 14, '+ATP', '#ffe46b');
@@ -2198,7 +2238,9 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     tut.step = n;
-    let text = t(step.device ? `tut_${step.id}_${Save.isTouch ? 'touch' : 'pc'}` : `tut_${step.id}`);
+    let key = step.device ? `tut_${step.id}_${Save.isTouch ? 'touch' : 'pc'}` : `tut_${step.id}`;
+    if (step.id === 'marrow' && !(Save.stats.runs > 0 || Save.citos > 0)) key = 'tut_marrow_first';
+    let text = t(key);
     if (step.id === 'move') {
       tut.x = this.player.x;
       tut.y = this.player.y;
@@ -2256,7 +2298,9 @@ export class GameScene extends Phaser.Scene {
   tip(id) {
     const run = this.run;
     if (!run.tutorial || this.isHub || this.ending || run.tips[id]) return;
-    const urgent = ['vesicle', 'shop', 'exit', 'boss', 'locked', 'zone'].includes(id);
+    // solo 6 consejos (vesícula, ganglio, puerta sellada, portal, jefe y memoria):
+    // lo demás ya lo explica el tutorial o se entiende jugando
+    const urgent = ['vesicle', 'shop', 'exit', 'boss', 'locked'].includes(id);
     if (!urgent && this.gt - (this.lastTipAt ?? -1e9) < 25000) return;
     this.lastTipAt = this.gt;
     run.tips[id] = true;
@@ -2487,6 +2531,13 @@ export class GameScene extends Phaser.Scene {
     if (p && p.active && !p.dead && p.alpha > 0.5) {
       const r = p.cell.bodyRadius || 5;
       g.fillEllipse(R(p.x), R(p.y + r + 1), r * 2 + 1, 4);
+    }
+    // acompañantes: sombra verde de aliado (se distinguen de los microbios)
+    for (const o of this.helperObjs || []) {
+      if (!o.active || o.helper === 'complement') continue;
+      g.fillStyle(0x6ad08a, 0.55);
+      g.fillEllipse(R(o.x), R(o.y + 6), 11, 4);
+      g.fillStyle(0x000000, 0.28);
     }
     for (const e of this.enemies.getChildren()) {
       if (!e.active || e.alpha < 0.5) continue;

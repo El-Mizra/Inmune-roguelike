@@ -27,6 +27,20 @@ const DIRS = [
 ];
 
 // Plantillas de obstáculos (pilares de colágeno) relativos al centro de la sala.
+// Salas de combate de varias formas (medidas impares: así el centro y los
+// pasillos quedan alineados con las salas vecinas). La pequeña trae menos enemigos.
+const COMBAT_SHAPES = [
+  { id: 'normal', w: 21, h: 15, weight: 4 },
+  { id: 'small', w: 15, h: 11, weight: 2 },
+  { id: 'wide', w: 25, h: 13, weight: 2 },
+  { id: 'tall', w: 17, h: 19, weight: 2 },
+];
+function pickShape(R) {
+  let n = R() * COMBAT_SHAPES.reduce((a, s) => a + s.weight, 0);
+  for (const s of COMBAT_SHAPES) if ((n -= s.weight) < 0) return s;
+  return COMBAT_SHAPES[0];
+}
+
 const COMBAT_LAYOUTS = [
   [],
   [
@@ -124,7 +138,12 @@ export function generateFloor(seed, floorIndex) {
   };
 
   for (const r of rooms) {
-    const [w, h] = SIZES[r.type];
+    let [w, h] = SIZES[r.type];
+    if (r.type === 'combat') {
+      const sh = pickShape(R);
+      [w, h] = [sh.w, sh.h];
+      r.shape = sh.id;
+    }
     r.w = w;
     r.h = h;
     r.x = r.gx * SW + Math.floor((SW - w) / 2);
@@ -181,7 +200,12 @@ export function generateFloor(seed, floorIndex) {
   // obstáculos
   for (const r of rooms) {
     let layout = [];
-    if (r.type === 'combat') layout = COMBAT_LAYOUTS[Math.floor(R() * COMBAT_LAYOUTS.length)];
+    if (r.type === 'combat') {
+      // solo las distribuciones de obstáculos que caben con 1 baldosa libre junto a los muros
+      const fits = (l) => l.every(([ox, oy, w, h]) => r.cx + ox >= r.x + 2 && r.cx + ox + w - 1 <= r.x + r.w - 3 && r.cy + oy >= r.y + 2 && r.cy + oy + h - 1 <= r.y + r.h - 3);
+      const ok = COMBAT_LAYOUTS.filter(fits);
+      layout = ok[Math.floor(R() * ok.length)] || [];
+    }
     if (r.type === 'boss') layout = BOSS_LAYOUT;
     for (const [ox, oy, w, h] of layout) {
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) setT(r.cx + ox + x, r.cy + oy + y, T.WALL);

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { t, L, N } from '../systems/i18n.js';
 import { Save, memoryTier } from '../systems/storage.js';
-import { MARROW_ITEMS, NODE_ITEMS, HELPERS, MAX_HELPERS, vaccineCost, moleculeCost } from '../data/shop.js';
+import { MARROW_ITEMS, NODE_ITEMS, HELPERS, MAX_HELPERS, HELPER_MAX_LV, helperCost, vaccineCost, moleculeCost } from '../data/shop.js';
 import { ENEMIES, CODEX_PATHOGENS } from '../data/enemies.js';
 import { title, body, button, panel, drawPanel, restartOnResize, COLORS, FONT_BODY } from '../systems/ui.js';
 import { Controls } from '../systems/controls.js';
@@ -89,8 +89,13 @@ export class ShopScene extends Phaser.Scene {
       const h = it.helper && HELPERS[it.helper];
       let blocked = null;
       const p = gs.player;
-      if (h && run.helpers.includes(it.helper)) blocked = t('owned');
-      else if (h && run.helpers.length >= MAX_HELPERS) blocked = t('helpersFull');
+      // acompañantes: uno repetido sube de nivel; con los huecos llenos, reemplaza al más antiguo
+      const owned = h && run.helpers.includes(it.helper);
+      const lv = owned ? gs.helperLevel(it.helper) : 0;
+      let level = null;
+      if (owned) level = lv >= HELPER_MAX_LV ? `${t('level')} ${lv}/${HELPER_MAX_LV}` : `${t('level')} ${lv} → ${lv + 1}`;
+      else if (h && run.helpers.length >= MAX_HELPERS) level = `${t('replaces')} ${L(HELPERS[run.helpers[0]].name)}`;
+      if (owned && lv >= HELPER_MAX_LV) blocked = t('maxed');
       else if (it.id === 'platelets' && p.hp >= p.stats.maxHp) blocked = t('alreadyFull');
       else if (it.id === 'glucose' && p.atp >= p.stats.maxAtp - 0.5) blocked = t('alreadyFull');
       else if (it.id === 'membrane' && p.armor >= p.stats.maxArmor) blocked = t('alreadyFull');
@@ -101,7 +106,8 @@ export class ShopScene extends Phaser.Scene {
         name: L(h ? h.name : it.name),
         desc: L(h ? h.desc : it.desc),
         fact: h ? L(h.fact) : '',
-        price: it.id === 'molecule' ? moleculeCost(run.molBought || 0) : it.cost,
+        level,
+        price: it.id === 'molecule' ? moleculeCost(run.molBought || 0) : h ? helperCost(it.cost, lv) : it.cost,
         blocked,
         buy: () => gs.shopBuy(it),
       };

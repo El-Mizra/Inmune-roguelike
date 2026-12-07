@@ -302,7 +302,6 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
     this.hp -= left;
     Sfx.hurt();
-    if (this.hp > 0) this.scene.tip?.('hurt');
     // vibración háptica en celular
     try {
       navigator.vibrate?.(this.hp <= 0 ? 250 : 60);

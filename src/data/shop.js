@@ -60,7 +60,7 @@ export const HELPERS = {
   platelet: {
     texture: 'h_platelet',
     name: { es: 'Plaqueta acompañante', en: 'Platelet buddy' },
-    desc: { es: 'Te cura 1 al limpiar cada sala.', en: 'Heals you 1 each time you clear a room.' },
+    desc: { es: 'Te cura 1 cada 2 salas que limpias. Nv. 2: cada sala. Nv. 3: también repara 1 de membrana.', en: 'Heals you 1 every 2 rooms you clear. Lv 2: every room. Lv 3: also restores 1 membrane.' },
     fact: {
       es: 'Las plaquetas son fragmentos de células que tapan heridas y liberan señales que atraen a las células inmunes.',
       en: 'Platelets are cell fragments that plug wounds and release signals that attract immune cells.',
@@ -69,7 +69,7 @@ export const HELPERS = {
   dendritic: {
     texture: 'h_dendritic',
     name: { es: 'Célula dendrítica', en: 'Dendritic cell' },
-    desc: { es: 'Marca a un enemigo cercano cada 3 s: recibe +30% de daño.', en: 'Tags a nearby enemy every 3 s: +30% damage taken.' },
+    desc: { es: 'Marca a un enemigo cercano cada 3 s: recibe +30% de daño. Con más nivel, marca más seguido.', en: 'Tags a nearby enemy every 3 s: +30% damage taken. Higher levels tag more often.' },
     fact: {
       es: 'Las células dendríticas capturan trozos del enemigo y se los "enseñan" a los linfocitos para que lo reconozcan.',
       en: 'Dendritic cells capture pieces of the enemy and "show" them to lymphocytes so they recognize it.',
@@ -78,7 +78,7 @@ export const HELPERS = {
   complement: {
     texture: 'h_orb',
     name: { es: 'Complemento', en: 'Complement' },
-    desc: { es: '2 esferas giran a tu alrededor: dañan al contacto y bloquean disparos.', en: '2 orbs circle you: they damage on contact and block shots.' },
+    desc: { es: '2 esferas giran a tu alrededor: dañan al contacto y bloquean disparos. +1 esfera por nivel.', en: '2 orbs circle you: they damage on contact and block shots. +1 orb per level.' },
     fact: {
       es: 'El complemento es un grupo de proteínas de la sangre que se ensamblan y perforan la membrana de los microbios.',
       en: 'Complement is a group of blood proteins that assemble and punch holes in microbial membranes.',
@@ -87,7 +87,7 @@ export const HELPERS = {
   mast: {
     texture: 'h_mast',
     name: { es: 'Mastocito', en: 'Mast cell' },
-    desc: { es: 'Cada 6 s libera histamina: frena a los enemigos cercanos.', en: 'Releases histamine every 6 s: slows nearby enemies.' },
+    desc: { es: 'Cada 6 s libera histamina: frena a los enemigos cercanos. Con más nivel, más seguido y más lejos.', en: 'Releases histamine every 6 s: slows nearby enemies. Higher levels: more often and wider.' },
     fact: {
       es: 'Los mastocitos guardan histamina en sus gránulos; es la responsable de la hinchazón y la picazón de las alergias.',
       en: 'Mast cells store histamine in their granules; it causes the swelling and itching of allergies.',
@@ -95,6 +95,10 @@ export const HELPERS = {
   },
 };
 export const MAX_HELPERS = 2;
+// Comprar un acompañante que ya tienes lo sube de nivel (hasta 3); con los dos
+// huecos llenos, uno nuevo reemplaza al más antiguo.
+export const HELPER_MAX_LV = 3;
+export const helperCost = (base, lv = 0) => base + 15 * lv;
 
 // Lo que vende el ganglio linfático (se paga con proteínas).
 export const NODE_ITEMS = [

@@ -34,11 +34,13 @@ Objetivo: un juego estilo *Soul Knight* que se juegue igual de bien en **celular
 - [x] Sala inicial (médula ósea) con cápsulas para cambiar de célula caminando, diana de práctica con daño por segundo, enciclopedia y termómetro de dificultad (v0.9).
 - [x] Cámara que encuadra la sala completa y controles táctiles planos con recarga en cuña; disparo automático opcional (v0.9.1, panel de críticos).
 - [ ] Panel de críticos v0.9.1, pendientes por orden:
-  1. Primera partida más limpia: puestos de la médula que se abren poco a poco y de 28 a unos 12 consejos.
-  2. Acompañantes: seguir con 2 huecos, pero comprar uno repetido lo sube de nivel (máx. 3) y, con los huecos llenos, comprar otro sustituye al más viejo. Contorno de aliado para distinguirlos. La plaqueta cura 1 cada 2 salas.
+  1. ~~Primera partida más limpia~~ (v0.9.2: médula que se abre poco a poco y 6 consejos en vez de 14).
+  2. ~~Acompañantes con nivel e intercambio, sombra de aliado y plaqueta más moderada~~ (v0.9.2).
   3. Legibilidad con zoom 2: balas enemigas y cocos pequeños 1 px más grandes o con más contorno; esferas del complemento que no parezcan objetos.
   4. Cartas: el párrafo científico detrás de un "?" (o en la enciclopedia); números de daño solo en críticos y jefes (opcional).
   5. Fusionar las vacunas con la célula madre; llamar "Genes" a las mejoras permanentes.
+- [x] Salas de combate de 4 formas (v0.9.2).
+- [ ] Eventos y salas de riesgo y recompensa.
 - [ ] Partida diaria con semilla fija (que también fije `rollUpgrades`) y tabla de récords del día.
 - [ ] Guardado en la nube (opcional, más adelante).
 
