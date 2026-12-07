@@ -20,6 +20,10 @@ function defaults() {
       // nombres de patógenos: 'simple' (Racimo dorado) | 'science' (Staphylococcus aureus)
       names: 'simple',
       stickSize: 'normal',
+      // cámara: 'room' (cabe la sala completa) | 'close' (un paso más cerca)
+      camera: 'room',
+      // disparo en táctil: 'hold' (mantener el botón, como Soul Knight) | 'auto' (ataca solo si hay un enemigo a la vista)
+      fire: 'hold',
     },
     codex: {}, // id -> true cuando se ha descubierto
     citos: 0, // citocinas: moneda entre partidas (médula ósea)

@@ -1,47 +1,50 @@
-// Controles táctiles en pixel art: joystick (membrana con su "núcleo" como
-// perilla) y botones redondos biselados, con iconos de cada habilidad. Se
-// dibujan pequeños y la interfaz los muestra a escala entera (×3 o ×4) para
-// que los píxeles se vean iguales que en el resto del juego.
+// Controles táctiles en pixel art, sobrios y planos: joystick, botones con aro
+// claro y relleno oscuro translúcido, iconos de cada habilidad y la recarga como
+// una cuña que se abre. Se dibujan pequeños y la interfaz los muestra a escala
+// entera (×3 o ×4) para que los píxeles se vean iguales que en el resto del juego.
 import { makeTexture } from './painter.js';
 
 const OUT = '#12060c';
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((b) => b / 16);
 
-// Botón redondo: contorno oscuro, aro de color con bisel (luz arriba a la
-// izquierda, sombra abajo) y relleno tramado translúcido. Cuadro 1: pulsado.
-function roundButton(size, col) {
+// Botón plano y sobrio (no compite con el juego): borde oscuro fino, aro claro
+// de 2 px y relleno oscuro translúcido. Se lee igual sobre la piel, el
+// intestino o el cerebro. Cuadro 1: pulsado (aro blanco y relleno más claro).
+function flatButton(size) {
   return (p, f) => {
     const c = size / 2;
-    const R = c - 0.6;
+    const R = c - 0.5;
     for (let y = 0; y < size; y++)
       for (let x = 0; x < size; x++) {
-        const dx = x + 0.5 - c;
-        const dy = y + 0.5 - c + (f ? 0.6 : 0);
-        const d = Math.hypot(dx, dy);
+        const d = Math.hypot(x + 0.5 - c, y + 0.5 - c);
         if (d > R) continue;
         const e = R - d;
-        const lit = (-dx - dy) / (d || 1);
-        if (e < 1) p.set(x, y, `${OUT}cc`);
-        else if (e < 2.2) p.set(x, y, lit > 0.35 ? col.light : lit < -0.45 ? col.dark : col.mid);
-        else if (e < 3) p.set(x, y, `${col.dark}aa`);
-        else {
-          // relleno tramado: más denso abajo (como un volumen)
-          const dens = (f ? 0.5 : 0.32) + (dy / R) * 0.14;
-          if (BAYER[(y & 3) * 4 + (x & 3)] < dens) p.set(x, y, `${col.fill}${f ? '88' : '5a'}`);
-        }
+        if (e < 1) p.set(x, y, `${OUT}99`);
+        else if (e < 2.6) p.set(x, y, f ? '#ffffff' : '#dcd8e8');
+        else if (e < 3.4) p.set(x, y, `${OUT}88`);
+        else p.set(x, y, f ? '#ffffff38' : `${OUT}5c`);
       }
-    // brillo en el borde superior
-    p.set(Math.round(c - R * 0.45), Math.round(c - R * 0.62), col.shine);
-    p.set(Math.round(c - R * 0.3), Math.round(c - R * 0.72), col.shine);
   };
 }
 
-const PALS = {
-  stick: { light: '#fff0f6', mid: '#e8c0d0', dark: '#8a5a70', fill: '#f4d8e0', shine: '#ffffff' },
-  attack: { light: '#ffd0e4', mid: '#ff8fb0', dark: '#8a2a50', fill: '#ff8fb0', shine: '#ffffff' },
-  skill: { light: '#e0f0ff', mid: '#9fc7ff', dark: '#2e4a8a', fill: '#9fc7ff', shine: '#ffffff' },
-  dodge: { light: '#ffffff', mid: '#f4d8e0', dark: '#7a5060', fill: '#f4d8e0', shine: '#ffffff' },
-};
+// Recarga en pixel art: una cuña oscura que se va abriendo en el sentido del
+// reloj desde arriba (cuadro i = fracción i/N que falta). Mismo tamaño que el botón.
+const CD_FRAMES = 24;
+function cooldownPie(size) {
+  return (p, f) => {
+    const c = size / 2;
+    const R = c - 2.6;
+    const frac = f / CD_FRAMES;
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const dx = x + 0.5 - c;
+        const dy = y + 0.5 - c;
+        if (Math.hypot(dx, dy) > R) continue;
+        // ángulo desde arriba, en el sentido del reloj, de 0 a 1
+        const a = (Math.atan2(dx, -dy) / (Math.PI * 2) + 1) % 1;
+        if (a >= 1 - frac) p.set(x, y, `${OUT}b0`);
+      }
+  };
+}
 
 // iconos de 13×13 para el centro de los botones
 const SKILL_ICONS = {
@@ -110,15 +113,28 @@ const SKILL_ICONS = {
   },
 };
 
+export { CD_FRAMES };
+
 export function generateHudTextures(scene) {
-  makeTexture(scene, 'ui_stick', 34, 34, 2, roundButton(34, PALS.stick));
-  makeTexture(scene, 'ui_btn_attack', 36, 36, 2, roundButton(36, PALS.attack));
-  makeTexture(scene, 'ui_btn_skill', 24, 24, 2, roundButton(24, PALS.skill));
-  makeTexture(scene, 'ui_btn_dodge', 20, 20, 2, roundButton(20, PALS.dodge));
-  // perilla: un núcleo rosado con brillo (como la célula que mueves)
+  makeTexture(scene, 'ui_stick', 34, 34, 2, flatButton(34));
+  makeTexture(scene, 'ui_btn_attack', 38, 38, 2, flatButton(38));
+  makeTexture(scene, 'ui_btn_skill', 26, 26, 2, flatButton(26));
+  makeTexture(scene, 'ui_btn_dodge', 20, 20, 2, flatButton(20));
+  makeTexture(scene, 'ui_cd_skill', 26, 26, CD_FRAMES + 1, cooldownPie(26));
+  makeTexture(scene, 'ui_cd_dodge', 20, 20, CD_FRAMES + 1, cooldownPie(20));
+  // perilla: un disco claro con volumen suave
   makeTexture(scene, 'ui_knob', 16, 16, 1, (p) => {
-    p.blob(8, 8, 6.6, ['#a05a78', '#e0a0bc', '#f4d8e0', '#ffffff']);
-    p.blob(8.5, 9, 2.2, ['#5a2a86', '#7b45ad', '#9b6bd0']);
+    p.blob(8, 8, 6.6, ['#8a869a', '#b8b4c8', '#dcd8e8', '#ffffff']);
+    p.outline(OUT);
+  });
+  // mira del botón de ataque (células que disparan)
+  makeTexture(scene, 'ui_cross', 15, 15, 1, (p) => {
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2;
+      p.set(Math.round(7 + Math.cos(a) * 4.6), Math.round(7 + Math.sin(a) * 4.6), '#ffffff');
+    }
+    for (const [x, y] of [[7, 0], [7, 1], [7, 13], [7, 14], [0, 7], [1, 7], [13, 7], [14, 7]]) p.set(x, y, '#ffffff');
+    p.set(7, 7, '#ffffff');
     p.outline(OUT);
   });
   for (const [id, draw] of Object.entries(SKILL_ICONS)) {

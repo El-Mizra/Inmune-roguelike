@@ -7,6 +7,7 @@ import { floorLabel, BOSS_IDS } from '../data/zones.js';
 import { FONT_TITLE, FONT_BODY, COLORS, drawPanel } from '../systems/ui.js';
 import { Sfx } from '../systems/sfx.js';
 import { makePixelRing } from '../gfx/skillfx.js';
+import { CD_FRAMES } from '../gfx/hud.js';
 
 // HUD + controles táctiles. Corre en paralelo a la escena de juego.
 // ficha de "nuevo patógeno": ancho del texto y lado del recuadro del icono
@@ -44,8 +45,10 @@ export class UIScene extends Phaser.Scene {
       atkIcon: img('sk_claw'),
       skill: img('ui_btn_skill'),
       skillIcon: img('sk_net'),
+      skillCd: img('ui_cd_skill'),
       dodge: img('ui_btn_dodge'),
       dodgeIcon: img('sk_dodge'),
+      dodgeCd: img('ui_cd_dodge'),
     };
     this.tg.setDepth(1);
     this.icons = [
@@ -212,8 +215,8 @@ export class UIScene extends Phaser.Scene {
             y: Phaser.Math.Clamp(Save.settings.stickY * H, 150 + this.stickR, H - this.stickR - 10),
           }
         : { x: 70 + this.stickR, y: H - 60 - this.stickR };
-    const ar = 18 * sc;
-    const sr = 12 * sc;
+    const ar = 19 * sc;
+    const sr = 13 * sc;
     const dr = 10 * sc;
     this.btnAttack = { x: W - 52 - ar, y: H - 52 - ar, r: ar };
     this.btnSkill = { x: W - 52 - ar * 2 - sr - 16, y: H - 28 - sr, r: sr };
@@ -244,14 +247,20 @@ export class UIScene extends Phaser.Scene {
     if (r && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return;
     const sk = this.tutMode === 'tip' && this.tutRect;
     if (sk && p.x >= sk.x + sk.w - 44 && p.x <= sk.x + sk.w && p.y >= sk.y && p.y <= sk.y + 34) return;
-    if (Phaser.Math.Distance.Between(p.x, p.y, this.btnSkill.x, this.btnSkill.y) < this.btnSkill.r + 10) {
-      Controls.skillQueued = true;
-      this.skillFlash = 150;
-      return;
-    }
-    if (Phaser.Math.Distance.Between(p.x, p.y, this.btnDodge.x, this.btnDodge.y) < this.btnDodge.r + 8) {
-      Controls.dodgeQueued = true;
-      this.dodgeFlash = 150;
+    // habilidad y esquiva con un área de toque generosa; si un toque cae entre
+    // dos botones, gana el más cercano (antes, un toque justo encima de la
+    // esquiva disparaba)
+    const dS = Phaser.Math.Distance.Between(p.x, p.y, this.btnSkill.x, this.btnSkill.y) - this.btnSkill.r;
+    const dD = Phaser.Math.Distance.Between(p.x, p.y, this.btnDodge.x, this.btnDodge.y) - this.btnDodge.r;
+    const dA = Phaser.Math.Distance.Between(p.x, p.y, this.btnAttack.x, this.btnAttack.y) - this.btnAttack.r;
+    if (Math.min(dS, dD) < 18 && Math.min(dS, dD) < dA) {
+      if (dS <= dD) {
+        Controls.skillQueued = true;
+        this.skillFlash = 150;
+      } else {
+        Controls.dodgeQueued = true;
+        this.dodgeFlash = 150;
+      }
       return;
     }
     if (p.x < W * 0.45) {
@@ -583,7 +592,7 @@ export class UIScene extends Phaser.Scene {
     const R = this.stickR;
     const baseX = m ? m.bx : this.stickHome.x;
     const baseY = m ? m.by : this.stickHome.y;
-    C.stick.setPosition(Math.round(baseX), Math.round(baseY)).setFrame(m ? 1 : 0).setAlpha(m ? 0.95 : 0.5);
+    C.stick.setPosition(Math.round(baseX), Math.round(baseY)).setFrame(0).setAlpha(m ? 0.9 : 0.5);
     let kx = baseX;
     let ky = baseY;
     if (m) {
@@ -595,19 +604,18 @@ export class UIScene extends Phaser.Scene {
       ky = m.by + dy * k;
     }
     // la perilla se mueve en pasos de un "píxel" del control
-    C.knob.setPosition(Math.round(kx / sc) * sc, Math.round(ky / sc) * sc).setAlpha(m ? 1 : 0.55);
+    C.knob.setPosition(Math.round(kx / sc) * sc, Math.round(ky / sc) * sc).setAlpha(m ? 0.95 : 0.6);
 
-    // botón / stick de ataque: el icono es el proyectil de la célula (o el zarpazo)
+    // botón / stick de ataque: una mira (o el zarpazo si la célula ataca cuerpo a cuerpo)
     const A = this.btnAttack;
     const s = this.touches.aim;
-    C.atk.setPosition(A.x, A.y).setFrame(s ? 1 : 0).setAlpha(s ? 1 : 0.75);
-    const w = p.cell.weapon;
-    const atkKey = w.type === 'melee' ? 'sk_claw' : w.texture || 'granule';
+    C.atk.setPosition(A.x, A.y).setFrame(s ? 1 : 0).setAlpha(s ? 0.95 : 0.6);
+    const atkKey = p.cell.weapon.type === 'melee' ? 'sk_claw' : 'ui_cross';
     if (C.atk.iconKey !== atkKey) {
       C.atk.iconKey = atkKey;
-      C.atkIcon.setTexture(atkKey).setScale(w.type === 'melee' ? sc : sc + 1);
+      C.atkIcon.setTexture(atkKey).setScale(sc);
     }
-    C.atkIcon.setPosition(A.x, A.y + (s ? sc : 0)).setAlpha(s ? 1 : 0.85);
+    C.atkIcon.setPosition(A.x, A.y).setAlpha(s ? 1 : 0.75);
     if (s && Controls.touchAimActive && Save.settings.aim !== 'auto') {
       // guía de apuntado: puntos cuadrados en la dirección del dedo
       for (let i = 1; i <= 4; i++) {
@@ -617,21 +625,10 @@ export class UIScene extends Phaser.Scene {
     }
 
     const gt = this.gs.gt;
-    // recarga en puntos alrededor de un botón (en pixel art, sin arcos suaves)
-    const pips = (B, frac, color) => {
-      const n = 16;
-      const lit = Math.round(n * (1 - frac));
-      for (let i = 0; i < n; i++) {
-        const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
-        const x = Math.round((B.x + Math.cos(a) * (B.r + sc * 1.6)) / sc) * sc;
-        const y = Math.round((B.y + Math.sin(a) * (B.r + sc * 1.6)) / sc) * sc;
-        g.fillStyle(0x12060c, 0.6);
-        g.fillRect(x - sc, y - sc, sc * 2, sc * 2);
-        if (i < lit) {
-          g.fillStyle(color, 0.95);
-          g.fillRect(x - sc + 1, y - sc + 1, sc * 2 - 2, sc * 2 - 2);
-        }
-      }
+    // recarga: cuña oscura sobre el botón (cuadro = fracción que falta)
+    const pie = (img, B, frac) => {
+      const f = Math.ceil(Phaser.Math.Clamp(frac, 0, 1) * CD_FRAMES);
+      img.setPosition(B.x, B.y).setFrame(f).setVisible(f > 0);
     };
 
     // botón de esquiva; se apaga sin ATP
@@ -639,10 +636,9 @@ export class UIScene extends Phaser.Scene {
     const dReady = p.dodgeReady(gt);
     this.dodgeFlash = Math.max(0, (this.dodgeFlash || 0) - dt);
     const dodging = p.dashKind === 'dodge' && gt < p.dashUntil;
-    C.dodge.setPosition(D.x, D.y).setFrame(this.dodgeFlash || dodging ? 1 : 0).setAlpha(dReady ? 0.9 : 0.4);
-    C.dodgeIcon.setPosition(D.x, D.y + (this.dodgeFlash ? sc : 0)).setAlpha(dReady ? 1 : 0.35);
-    const dcd = Math.max(0, p.dodgeReadyAt - gt);
-    if (dcd > 0) pips(D, dcd / p.stats.dodgeCooldown, 0xf4d8e0);
+    C.dodge.setPosition(D.x, D.y).setFrame(this.dodgeFlash || dodging ? 1 : 0).setAlpha(dReady ? 0.75 : 0.45);
+    C.dodgeIcon.setPosition(D.x, D.y).setAlpha(dReady ? 1 : 0.4);
+    pie(C.dodgeCd, D, Math.max(0, p.dodgeReadyAt - gt) / p.stats.dodgeCooldown);
 
     // botón de habilidad con su recarga
     const B = this.btnSkill;
@@ -655,15 +651,15 @@ export class UIScene extends Phaser.Scene {
       this.tweens.add({ targets: ring, scale: sc * 1.3, alpha: 0, duration: 380, onComplete: () => ring.destroy() });
     }
     this.skillWasReady = ready;
-    C.skill.setPosition(B.x, B.y).setFrame(this.skillFlash ? 1 : 0).setAlpha(ready ? 0.95 : 0.45);
+    // sin ATP suficiente, el aro se vuelve ámbar (el color de la barra de ATP)
+    const noAtp = cd <= 0 && !ready;
+    C.skill.setPosition(B.x, B.y).setFrame(this.skillFlash ? 1 : 0).setAlpha(ready ? 0.85 : 0.6);
+    if (noAtp) C.skill.setTint(0xf0b93a);
+    else C.skill.clearTint();
     const iconKey = `sk_${p.cell.skill.id}`;
     if (C.skillIcon.texture.key !== iconKey) C.skillIcon.setTexture(iconKey);
-    C.skillIcon.setPosition(B.x, B.y + (this.skillFlash ? sc : 0)).setAlpha(ready ? 1 : 0.35);
-    if (cd > 0) pips(B, cd / p.stats.skillCooldown, 0x9fc7ff);
-    else if (!ready) {
-      // falta ATP: puntos amarillos según lo que llevas
-      pips(B, 1 - Math.min(1, p.atp / p.stats.skillCost), 0xf0b93a);
-    }
+    C.skillIcon.setPosition(B.x, B.y).setAlpha(ready ? 1 : 0.45);
+    pie(C.skillCd, B, cd / p.stats.skillCooldown);
   }
 
   // ---------------------------------------------------------------
@@ -819,6 +815,12 @@ export class UIScene extends Phaser.Scene {
     if (wait > 0 && this.discoverQueue.length) {
       this.discBusy = true;
       this.time.delayedCall(wait + 150, () => this.nextDiscover());
+      return;
+    }
+    // un solo cuadro de texto a la vez: la ficha espera a que acabe el tutorial
+    if (this.tutPanel.visible && this.tutMode !== 'tip' && this.discoverQueue.length) {
+      this.discBusy = true;
+      this.time.delayedCall(600, () => this.nextDiscover());
       return;
     }
     // en plena pelea, espera a que se limpie la sala (y un momento más, para

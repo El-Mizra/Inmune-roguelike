@@ -32,7 +32,14 @@ Objetivo: un juego estilo *Soul Knight* que se juegue igual de bien en **celular
 - [x] Esquiva con ATP para todas las células y ataque propio por célula (v0.9).
 - [x] Dificultad **Sepsis 1-10** tras ganar (v0.9), con una regla nueva por nivel basada en la sepsis real.
 - [x] Sala inicial (médula ósea) con cápsulas para cambiar de célula caminando, diana de práctica con daño por segundo, enciclopedia y termómetro de dificultad (v0.9).
-- [ ] Partida diaria con semilla fija y tabla de récords del día.
+- [x] Cámara que encuadra la sala completa y controles táctiles planos con recarga en cuña; disparo automático opcional (v0.9.1, panel de críticos).
+- [ ] Panel de críticos v0.9.1, pendientes por orden:
+  1. Primera partida más limpia: puestos de la médula que se abren poco a poco y de 28 a unos 12 consejos.
+  2. Acompañantes: seguir con 2 huecos, pero comprar uno repetido lo sube de nivel (máx. 3) y, con los huecos llenos, comprar otro sustituye al más viejo. Contorno de aliado para distinguirlos. La plaqueta cura 1 cada 2 salas.
+  3. Legibilidad con zoom 2: balas enemigas y cocos pequeños 1 px más grandes o con más contorno; esferas del complemento que no parezcan objetos.
+  4. Cartas: el párrafo científico detrás de un "?" (o en la enciclopedia); números de daño solo en críticos y jefes (opcional).
+  5. Fusionar las vacunas con la célula madre; llamar "Genes" a las mejoras permanentes.
+- [ ] Partida diaria con semilla fija (que también fije `rollUpgrades`) y tabla de récords del día.
 - [ ] Guardado en la nube (opcional, más adelante).
 
 ## Fase 4. Apps nativas

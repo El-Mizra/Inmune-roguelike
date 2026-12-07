@@ -23,7 +23,7 @@ export class SettingsScene extends Phaser.Scene {
     else this.add.rectangle(0, 0, W, H, 0x000000, 0.6).setOrigin(0).setInteractive();
 
     const pw = Math.min(W - 30, 640);
-    const ph = 480;
+    const ph = 520;
     const px = W / 2 - pw / 2;
     const py = H / 2 - ph / 2;
     panel(this, px, py, pw, ph);
@@ -76,7 +76,20 @@ export class SettingsScene extends Phaser.Scene {
     row(py + 323, t('stickSize'), [['normal', t('size_normal')], ['large', t('size_large')]], s.stickSize, (v) => Save.setSetting('stickSize', v));
     // el modo de pruebas está escondido (5 toques en la versión del menú) para
     // que nadie lo active por accidente; si ya estaba activado, sigue a la vista
-    if (s.debug || s.devUnlocked) row(py + 368, t('debugMode'), [[true, t('on')], [false, t('off')]], !!s.debug, (v) => Save.setSetting('debug', v));
+    // cámara (sala entera o un paso más cerca) y disparo (automático o mantener):
+    // dos interruptores en una fila, como el sonido
+    body(this, px + 24, py + 368 - 12, t('playLbl'), 24, COLORS.text);
+    [
+      ['camera', ['room', 'close'], (v) => `${t('camera')}: ${t(`cam_${v}`)}`],
+      ['fire', ['hold', 'auto'], (v) => `${t('fireLbl')}: ${t(`fire_${v}`)}`],
+    ].forEach(([key, vals, label], i) => {
+      const cur = vals.includes(s[key]) ? s[key] : vals[0];
+      button(this, px + 210 + tw / 2 + i * (tw + 8), py + 368, tw, 36, label(cur), () => {
+        Save.setSetting(key, vals[(vals.indexOf(cur) + 1) % vals.length]);
+        restart();
+      }, { size: 9, selected: cur === vals[0] });
+    });
+    if (s.debug || s.devUnlocked) row(py + 413, t('debugMode'), [[true, t('on')], [false, t('off')]], !!s.debug, (v) => Save.setSetting('debug', v));
 
     const fromMenu = this.from === 'Menu';
     button(this, fromMenu ? W / 2 - 120 : W / 2, py + ph - 36, 220, 42, t('back'), () => this.close(), { size: 11 });

@@ -223,8 +223,16 @@ export class GameScene extends Phaser.Scene {
     // --- cámara ---
     const cam = this.cameras.main;
     cam.setBackgroundColor(TILESETS[this.tileStyle].void);
-    // zoom ENTERO (sin temblor); en celular, más cerca para apreciar mejor las células
-    const fitZoom = () => cam.setZoom(Math.max(2, Math.round(this.scale.height / (Save.isTouch ? 195 : 240))));
+    // zoom ENTERO (sin temblor). Por defecto, el mayor en que cabe una sala de
+    // combate completa (21×15) con un margen, como en los roguelikes de celular:
+    // así los pulgares quedan sobre el vacío de los lados y no tapan la acción.
+    // Ajustes → Cámara → "Cerca" acerca un paso más (la sala ya no cabe de alto).
+    const fitZoom = () => {
+      const W = this.scale.width;
+      const H = this.scale.height;
+      const room = Math.max(1, Math.floor(Math.min(H / (15 * TILE + 16), W / (21 * TILE + 32))));
+      cam.setZoom(Save.settings.camera === 'close' ? room + 1 : room);
+    };
     fitZoom();
     this.scale.on('resize', fitZoom);
     this.events.once('shutdown', () => this.scale.off('resize', fitZoom));
@@ -240,10 +248,12 @@ export class GameScene extends Phaser.Scene {
       this.renderRoundPixels = Number.isInteger(this.zoomX) && Number.isInteger(this.zoomY);
     };
     cam.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
-    // seguimiento directo (sin suavizado): la célula queda quieta en pantalla
+    // seguimiento directo (sin suavizado); `updateCamera` encuadra la sala
     cam.startFollow(this.player, false, 1, 1);
     cam.fadeIn(400, 18, 6, 12);
-    this.camLead = { x: 0, y: 0 };
+    this.camRoom = undefined;
+    this.camT = 1;
+    this.events.on('postupdate', this.updateCamera, this);
 
     this.applySpeed();
     this.lockBossRoom();
@@ -252,7 +262,10 @@ export class GameScene extends Phaser.Scene {
     // las sombras se dibujan después del paso de física: así no se quedan
     // un cuadro atrás de la célula cuando se mueve rápido
     this.events.on('postupdate', this.drawShadows, this);
-    this.events.once('shutdown', () => this.events.off('postupdate', this.drawShadows, this));
+    this.events.once('shutdown', () => {
+      this.events.off('postupdate', this.drawShadows, this);
+      this.events.off('postupdate', this.updateCamera, this);
+    });
     this.drawWallShadows();
     this.allies = [];
     this.scatterDecor();
@@ -324,19 +337,41 @@ export class GameScene extends Phaser.Scene {
   // En el celular la cámara está más cerca y la sala no cabe: durante el
   // combate se desplaza con suavidad hacia el centro de la sala para que se
   // vea de dónde vienen los enemigos; al limpiarla vuelve a centrarse en la célula.
-  updateCameraLead(dt) {
-    const r = this.currentRoom;
+  // Cámara que encuadra la sala: en cada eje en que la sala cabe en pantalla,
+  // la cámara se queda en su centro (se ve toda la sala y los pulgares quedan
+  // sobre el vacío); si no cabe (jefe, zoom "Cerca"), sigue a la célula sin
+  // asomarse más allá de los muros. En los pasillos la sigue directamente.
+  // Se calcula después de la física (postupdate) para que no tiemble, y al
+  // cambiar de sala la cámara se desliza en lugar de saltar.
+  updateCamera(_time, delta) {
+    const cam = this.cameras.main;
     const p = this.player;
-    let tx = 0;
-    let ty = 0;
-    if (Save.isTouch && r && r.active && !p.dead) {
-      tx = Phaser.Math.Clamp(((r.cx + 0.5) * TILE - p.x) * 0.45, -64, 64);
-      ty = Phaser.Math.Clamp(((r.cy + 0.5) * TILE - p.y) * 0.45, -48, 48);
+    if (!p || !p.body) return;
+    const r = this.floor.roomAt(Math.floor(p.x / TILE), Math.floor(p.y / TILE), -1);
+    if (r !== this.camRoom) {
+      // la primera vez (al aparecer) no hay deslizamiento
+      this.camFrom = this.camRoom === undefined ? null : { x: this.camX, y: this.camY };
+      this.camRoom = r;
+      this.camT = 0;
     }
-    const k = 1 - Math.exp(-dt / 300);
-    this.camLead.x += (tx - this.camLead.x) * k;
-    this.camLead.y += (ty - this.camLead.y) * k;
-    this.cameras.main.setFollowOffset(-this.camLead.x, -this.camLead.y);
+    let tx = p.x;
+    let ty = p.y;
+    if (r) {
+      const vw = cam.width / cam.zoom;
+      const vh = cam.height / cam.zoom;
+      const axis = (pos, lo, hi, view) => (hi - lo <= view ? (lo + hi) / 2 : Phaser.Math.Clamp(pos, lo + view / 2, hi - view / 2));
+      tx = axis(p.x, r.x * TILE - 8, (r.x + r.w) * TILE + 8, vw);
+      ty = axis(p.y, r.y * TILE - 8, (r.y + r.h) * TILE + 8, vh);
+    }
+    this.camT = Math.min(1, this.camT + Math.min(delta, 50) / 420);
+    if (this.camFrom && this.camT < 1) {
+      const e = 1 - Math.pow(1 - this.camT, 3);
+      tx = this.camFrom.x + (tx - this.camFrom.x) * e;
+      ty = this.camFrom.y + (ty - this.camFrom.y) * e;
+    }
+    this.camX = tx;
+    this.camY = ty;
+    cam.setFollowOffset(p.x - tx, p.y - ty);
   }
 
   // Congela la acción unos milisegundos para que un golpe fuerte "pese"
@@ -383,7 +418,6 @@ export class GameScene extends Phaser.Scene {
     this.updateTrails();
     for (const b of this.enemyBullets.getChildren()) if (b.active && this.gt >= b.dieAt) this.killBullet(b, false);
 
-    this.updateCameraLead(dt);
     this.updateAbMarks();
     this.updateSkillAura();
     this.updateNets();
@@ -443,6 +477,10 @@ export class GameScene extends Phaser.Scene {
       target = this.targetInCone(dir, 0.32, p.targetRange);
       if (target) dir = new Phaser.Math.Vector2(target.x - p.x, target.y - p.y);
     }
+    // disparo automático (táctil; Ajustes → Disparo): la célula ataca sola cuando
+    // hay un enemigo a tiro y a la vista. Mantener el botón sigue sirviendo para
+    // apuntar a mano. Así el pulgar derecho queda libre para esquivar.
+    if (!wantFire && Save.isTouch && Save.settings.fire === 'auto' && target && this.hasLOS(p.x, p.y, target.x, target.y)) wantFire = true;
     if (dir.lengthSq() > 0) dir.normalize();
     else dir.set(1, 0);
     p.aim.copy(dir);
@@ -1635,12 +1673,13 @@ export class GameScene extends Phaser.Scene {
     delete this.run.swapFrom;
     this.swapped = !!swap;
     if (swap) this.player.body.reset(swap.x, swap.y - 2.6 * TILE);
-    else this.player.body.reset(cx, cy + 3 * TILE);
+    else this.player.body.reset(cx, cy + 1.5 * TILE);
     this.spawnVendor(cx - 6 * TILE, cy - TILE, 'stemcell', 'marrow', t('vendorStem'));
     this.spawnVendor(cx + 6 * TILE, cy - TILE, 'dendritic', 'vaccine', t('vendorVax'));
     // célula de memoria: guarda todo lo aprendido (abre la enciclopedia)
     this.spawnVendor(cx - 9 * TILE, cy - 4 * TILE, 'memcell', 'codex', t('codex'), { action: () => this.openCodex() });
-    this.setupThermo(cx + 9 * TILE, cy - 4 * TILE);
+    // el termómetro (Sepsis) aparece tras la primera victoria: antes solo era un letrero más
+    if (Save.sepsisMax > 0) this.setupThermo(cx + 9 * TILE, cy - 4 * TILE);
     this.setupPods(cx, cy + 5 * TILE);
     this.setupPractice(cx - 8 * TILE, cy + 2 * TILE);
     // el portal queda a la vista desde donde apareces; su letrero va debajo y aparece
@@ -1973,6 +2012,10 @@ export class GameScene extends Phaser.Scene {
     let used = false;
     this.physics.add.overlap(this.player, portal, () => {
       if (used || this.ending) return;
+      // con el tutorial, el portal de la médula se abre al llegar a su paso
+      // (antes, empujar el stick hacia arriba en el paso 1 te metía al piso)
+      const tut = this.tut;
+      if (this.isHub && tut && !tut.done && TUT_STEPS[tut.step]?.id !== 'portal') return;
       used = true;
       this.nextFloor();
     });
