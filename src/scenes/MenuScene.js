@@ -90,7 +90,7 @@ export class MenuScene extends Phaser.Scene {
     const best = Save.best.floor;
     const rec = best < 0 ? '' : `  ·  ${t('record')}: ${best >= TOTAL_FLOORS ? '★' : floorLabel(best)}`;
     body(this, 14, H - 30, `${t('stats')}: ${st.runs}  ·  ${t('wins')}: ${st.wins}  ·  ${t('citos')}: ${Save.citos}${rec}`, 22, COLORS.textDim);
-    const ver = body(this, W - 14, H - 30, 'v0.9.4', 22, COLORS.textDim).setOrigin(1, 0);
+    const ver = body(this, W - 14, H - 30, 'v0.9.5', 22, COLORS.textDim).setOrigin(1, 0);
     // 5 toques en la versión muestran el modo de pruebas en Ajustes
     let taps = 0;
     ver.setInteractive().on('pointerup', () => {

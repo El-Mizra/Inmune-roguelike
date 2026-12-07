@@ -790,6 +790,12 @@ export class GameScene extends Phaser.Scene {
     e.abLast = this.gt;
     if (!e.abMarks) {
       e.abMarks = this.add.graphics().setDepth(12);
+      // al destruirse el enemigo (muerte por un disparo normal) sale del grupo
+      // y `updateAbMarks` ya no lo ve: sus marcas se quedaban pintadas en el suelo
+      e.once('destroy', () => {
+        e.abMarks?.destroy();
+        e.abMarks = null;
+      });
     }
     if (e.abStacks >= need) {
       e.abStacks = 0;

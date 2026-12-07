@@ -72,10 +72,18 @@ export class ResultScene extends Phaser.Scene {
       listTop += 30;
     }
 
-    // eliminados por especie
+    // eliminados por especie: tantas filas como quepan dejando sitio abajo
+    // para la memoria y las células desbloqueadas (en PC la pantalla es más baja)
     const list = d.kills.filter((k) => ENEMIES[k.id] && !ENEMIES[k.id].hidden || k.id === 'infected').sort((a, b) => b.n - a.n);
     const colW = (pw - 40) / 2;
-    list.slice(0, counts.size ? 6 : 8).forEach((k, i) => {
+    const bottom = py + ph - 8;
+    const unlocked = d.unlocked || [];
+    const sepsisNew = rec.sepsisUnlocked || 0;
+    const right = unlocked.length || sepsisNew;
+    const gains = d.kills.filter((k) => k.after > k.before);
+    const need = Math.max(28 + Math.min(Math.max(gains.length, 1), 4) * 30, (unlocked.length ? 30 + Math.min(unlocked.length, 4) * 28 : 0) + (sepsisNew ? 56 : 0));
+    const killRows = Math.max(1, Math.min(Math.ceil(list.length / 2), counts.size ? 3 : 4, Math.floor((bottom - listTop - 10 - need) / 34)));
+    list.slice(0, killRows * 2).forEach((k, i) => {
       const def = ENEMIES[k.id];
       const x = px + 20 + (i % 2) * colW;
       const y = listTop + Math.floor(i / 2) * 34;
@@ -84,20 +92,65 @@ export class ResultScene extends Phaser.Scene {
     });
 
     // memoria inmunológica (columna izquierda) y células desbloqueadas (derecha)
-    const unlocked = d.unlocked || [];
-    const sepsisNew = rec.sepsisUnlocked || 0;
-    const right = unlocked.length || sepsisNew;
-    const gains = d.kills.filter((k) => k.after > k.before);
-    const top = listTop + Math.ceil(Math.min(list.length, counts.size ? 6 : 8) / 2) * 34 + 10;
+    const top = listTop + Math.min(Math.ceil(list.length / 2), killRows) * 34 + 10;
     const memW = right ? colW - 10 : pw - 40;
     let y = top;
     body(this, px + 20, y, `${t('memoryGain')}:`, 22, COLORS.green);
     y += 28;
     if (!gains.length) body(this, px + 20, y, '—', 22, COLORS.textDim);
-    for (const g of gains.slice(0, 4)) {
+    // las que no quepan se resumen en "+N más"
+    let shownGains = 0;
+    for (const g of gains) {
       const bonus = Math.round(MEMORY_TIERS[g.after - 1].bonus * 100);
       const line = body(this, px + 20, y, `${N(ENEMIES[g.id])}: ${t('tier')} ${g.after} (+${bonus}%)`, 22, COLORS.green, { wordWrap: { width: memW } });
+      if (y + line.height + (gains.length - shownGains > 1 ? 28 : 0) > bottom) {
+        line.destroy();
+        break;
+      }
       y += line.height + 4;
+      shownGains++;
+    }
+    if (shownGains < gains.length) {
+      body(this, px + 20, y, t('moreN').replace('{n}', gains.length - shownGains), 20, COLORS.green);
+      y += 26;
+    }
+
+    // células desbloqueadas: una columna; si no caben, dos más pequeñas, y si
+    // aun así sobran, "+N más"
+    let rightBottom = top;
+    if (unlocked.length) {
+      const ux = px + 20 + colW;
+      let uy = top;
+      body(this, ux, uy, t('newCell'), 22, COLORS.gold);
+      uy += 30;
+      const fitRows = Math.max(1, Math.floor((bottom - uy - (sepsisNew ? 56 : 0)) / 28));
+      const cols = unlocked.length > fitRows ? 2 : 1;
+      const cw = (colW - 10) / cols;
+      const cap = fitRows * cols;
+      const shown = unlocked.length > cap ? unlocked.slice(0, cap - 1) : unlocked;
+      shown.forEach((id, i) => {
+        const c = CELLS[id];
+        const x = ux + (i % cols) * cw;
+        const yy = uy + Math.floor(i / cols) * 28;
+        const spr = this.add.sprite(x + 12, yy + 11, c.texture, 0).setScale(1.6);
+        spr.play(`${c.texture}_idle`);
+        const txt = body(this, x + 32, yy + (cols > 1 ? 2 : 0), L(c.name), cols > 1 ? 18 : 22, COLORS.gold);
+        if (txt.width > cw - 36) txt.setScale((cw - 36) / txt.width);
+        this.tweens.add({ targets: [spr, txt], alpha: { from: 0.5, to: 1 }, duration: 500, yoyo: true, repeat: -1 });
+      });
+      const extra = unlocked.length - shown.length;
+      if (extra) body(this, ux + (shown.length % cols) * cw + 4, uy + Math.floor(shown.length / cols) * 28 + 2, t('moreN').replace('{n}', extra), 18, COLORS.gold);
+      uy += Math.ceil((shown.length + (extra ? 1 : 0)) / cols) * 28;
+      rightBottom = uy;
+    }
+    // ganar desbloquea el siguiente nivel de Sepsis (se elige en la médula ósea)
+    if (sepsisNew) {
+      const ux = px + 20 + colW;
+      let uy = unlocked.length ? rightBottom + 8 : top;
+      const head = body(this, ux, uy, `★ ${t('sepsisUnlocked').replace('{n}', sepsisNew)}`, 22, COLORS.red, { wordWrap: { width: colW - 10 } });
+      uy += head.height + 2;
+      const where = body(this, ux, uy, t('sepsisWhere'), 20, COLORS.textDim, { wordWrap: { width: colW - 10 } });
+      rightBottom = uy + where.height;
     }
 
     // dato real del patógeno que te venció (si cabe)
@@ -105,33 +158,10 @@ export class ResultScene extends Phaser.Scene {
     if (facts && facts.length) {
       const fact = body(this, px + 20, 0, `${t('realFact')}: ${facts[Math.floor(Math.random() * facts.length)]}`, 21, COLORS.blue, { wordWrap: { width: pw - 40 } });
       const fy = Math.max(y + 8, py + ph - 12 - fact.height);
-      const rightBottom = top + (unlocked.length ? 30 + unlocked.length * 28 : 0) + (sepsisNew ? 56 : 0);
       if (fy + fact.height <= py + ph - 8 && !(right && fy < rightBottom)) fact.setY(fy);
       else fact.destroy();
     }
 
-    if (unlocked.length) {
-      const ux = px + 20 + colW;
-      let uy = top;
-      body(this, ux, uy, t('newCell'), 22, COLORS.gold);
-      uy += 30;
-      unlocked.forEach((id) => {
-        const c = CELLS[id];
-        const spr = this.add.sprite(ux + 12, uy + 11, c.texture, 0).setScale(1.6);
-        spr.play(`${c.texture}_idle`);
-        const txt = body(this, ux + 32, uy, L(c.name), 22, COLORS.gold);
-        this.tweens.add({ targets: [spr, txt], alpha: { from: 0.5, to: 1 }, duration: 500, yoyo: true, repeat: -1 });
-        uy += 28;
-      });
-    }
-    // ganar desbloquea el siguiente nivel de Sepsis (se elige en la médula ósea)
-    if (sepsisNew) {
-      const ux = px + 20 + colW;
-      let uy = top + (unlocked.length ? 30 + unlocked.length * 28 + 8 : 0);
-      const head = body(this, ux, uy, `★ ${t('sepsisUnlocked').replace('{n}', sepsisNew)}`, 22, COLORS.red, { wordWrap: { width: colW - 10 } });
-      uy += head.height + 2;
-      body(this, ux, uy, t('sepsisWhere'), 20, COLORS.textDim, { wordWrap: { width: colW - 10 } });
-    }
 
     const canShare = typeof navigator !== 'undefined' && (navigator.share || navigator.clipboard);
     const bw = canShare ? 210 : 240;
