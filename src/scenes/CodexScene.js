@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { Controls } from '../systems/controls.js';
 import { t, L, N } from '../systems/i18n.js';
 import { Save, memoryTier, MEMORY_TIERS } from '../systems/storage.js';
 import { ENEMIES, CODEX_PATHOGENS } from '../data/enemies.js';
@@ -161,8 +162,9 @@ export class CodexScene extends Phaser.Scene {
     }
 
     // desplazamiento si la ficha no cabe
-    const viewTop = ly + 4;
-    const viewH = lh - 8;
+    // el recorte queda unos píxeles dentro del borde para que el texto no lo pise
+    const viewTop = ly + 6;
+    const viewH = lh - 14;
     const contentH = y - viewTop + 10;
     const maskG = this.make.graphics();
     maskG.fillStyle(0xffffff);
@@ -181,6 +183,7 @@ export class CodexScene extends Phaser.Scene {
     }
 
     button(this, W / 2, H - 30, 220, 40, t('back'), () => this.close(), { size: 11 });
+    this.input.keyboard?.on('keydown-ESC', () => this.close());
   }
 
   entries() {
@@ -241,7 +244,12 @@ export class CodexScene extends Phaser.Scene {
 
   close() {
     if (this.from === 'Menu') this.scene.start('Menu');
-    else {
+    else if (this.from === 'Game') {
+      // abierta desde la célula de memoria de la médula ósea
+      Controls.reset();
+      this.scene.stop();
+      this.scene.resume('Game');
+    } else {
       this.scene.stop();
       this.scene.wake('Pause');
     }

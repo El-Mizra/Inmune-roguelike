@@ -128,6 +128,19 @@ export const Sfx = {
     noise({ dur: 0.08, vol: 0.18, freq: 1600 });
     tone({ freq: 240, to: 140, dur: 0.07, type: 'triangle', vol: 0.15 });
   },
+  // esquiva: un "fsst" corto y suave
+  dodge() {
+    noise({ dur: 0.12, vol: 0.16, freq: 3200 });
+    tone({ freq: 520, to: 900, dur: 0.08, type: 'sine', vol: 0.08 });
+  },
+  // complejo de ataque a la membrana: un "pop" grave
+  mac() {
+    tone({ freq: 160, to: 60, dur: 0.16, type: 'square', vol: 0.18 });
+    noise({ dur: 0.1, vol: 0.2, freq: 1200 });
+  },
+  perfectDodge() {
+    tone({ freq: 990, to: 1480, dur: 0.1, type: 'triangle', vol: 0.14 });
+  },
   skill() {
     tone({ freq: 200, to: 900, dur: 0.3, type: 'sawtooth', vol: 0.2 });
     noise({ dur: 0.3, vol: 0.2, freq: 2400 });
@@ -149,6 +162,9 @@ export const Sfx = {
   victory() {
     [523, 659, 784, 1047].forEach((f, i) => tone({ freq: f, dur: i === 3 ? 0.5 : 0.14, type: 'square', vol: 0.18, delay: i * 0.11 }));
     [392, 494, 587, 784].forEach((f, i) => tone({ freq: f, dur: i === 3 ? 0.5 : 0.14, type: 'triangle', vol: 0.2, delay: i * 0.11 }));
+  },
+  synergy() {
+    [784, 988, 1175, 1568].forEach((f, i) => tone({ freq: f, dur: 0.1, type: 'triangle', vol: 0.16, delay: i * 0.06 }));
   },
   split() {
     tone({ freq: 500, to: 700, dur: 0.06, type: 'sine', vol: 0.12 });

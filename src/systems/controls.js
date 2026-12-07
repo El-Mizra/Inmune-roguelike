@@ -11,6 +11,7 @@ export const Controls = {
   touchFire: false,
   // pulsación de habilidad (flanco): la escena de juego la consume
   skillQueued: false,
+  dodgeQueued: false,
   pauseQueued: false,
   debugQueued: false,
   reset() {
@@ -21,6 +22,7 @@ export const Controls = {
     this.touchAimActive = false;
     this.touchFire = false;
     this.skillQueued = false;
+    this.dodgeQueued = false;
     this.pauseQueued = false;
     this.debugQueued = false;
   },

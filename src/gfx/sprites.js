@@ -1,5 +1,7 @@
 import { makeTexture, rng } from './painter.js';
 import { generateUpgradeIcons } from './icons.js';
+import { generateHudTextures } from './hud.js';
+import { generateHubProps } from './hubprops.js';
 import { drawTileset, drawMenuTissue } from './tiles.js';
 import { generateBigDecor } from './decor.js';
 import { bakeDiagonal } from './rotsprite.js';
@@ -85,6 +87,29 @@ function drawNeutrophil(p, f) {
   const lobes = [[-3.3, 0.9 + sw], [0, -1.9 - sw], [3.2, 0.7 + sw]];
   for (let i = 0; i < lobes.length - 1; i++) p.line(Math.round(lobes[i][0] + ox), Math.round(lobes[i][1] + b.y), Math.round(lobes[i + 1][0] + ox), Math.round(lobes[i + 1][1] + b.y), N[0]);
   for (const [x, y] of lobes) p.blob(x + ox, y + b.y, 2, N);
+  p.outline(PAL.outline);
+}
+
+function drawEosinophil(p, f) {
+  // eosinófilo: núcleo de DOS lóbulos (como unos audífonos) y el citoplasma
+  // repleto de gránulos grandes que la eosina tiñe de naranja rojizo
+  const b = cellBody(p, f, 11, 8.5, 6.6, ['#b8908a', '#e0bcb0', '#f4dcd0', '#fff4ec'], 0.07, 4);
+  const R = rng(23);
+  for (let i = 0; i < 15; i++) {
+    const a = R() * Math.PI * 2;
+    const d = 2 + Math.sqrt(R()) * 3.8;
+    const gx = Math.round(b.x + Math.cos(a) * d);
+    const gy = Math.round(b.y + Math.sin(a) * d * 0.9);
+    p.set(gx, gy, '#e0602a');
+    if (i % 3 === 0) p.set(gx + 1, gy, '#ff9a50');
+    if (i % 4 === 1) p.set(gx, gy + 1, '#b03a1a');
+  }
+  const N = ['#3a1850', '#5a2a7a', '#7b45a0'];
+  const ox = b.x + b.n;
+  const sw = Math.sin(b.ph) * 0.25;
+  p.line(Math.round(ox - 2.6), Math.round(b.y - 0.4), Math.round(ox + 2.6), Math.round(b.y - 0.4 + sw), N[0]);
+  p.blob(ox - 2.8, b.y + 0.4 + sw, 2.3, N);
+  p.blob(ox + 2.8, b.y + 0.2 - sw, 2.3, N);
   p.outline(PAL.outline);
 }
 
@@ -755,6 +780,8 @@ function drawVignette(scene) {
 
 export function generateTextures(scene) {
   generateUpgradeIcons(scene);
+  generateHudTextures(scene);
+  generateHubProps(scene);
   makeTexture(scene, 'decor', 16, 16, 27, drawDecor);
   generateBigDecor(scene);
   generateBrainTextures(scene);
@@ -765,6 +792,7 @@ export function generateTextures(scene) {
   makeTexture(scene, 'nkcell', 22, 16, CELL_FRAMES, drawNK);
   makeTexture(scene, 'tcell', 24, 18, CELL_FRAMES, drawTcell);
   makeTexture(scene, 'bcell', 24, 18, CELL_FRAMES, drawBcell);
+  makeTexture(scene, 'eosinophil', 22, 16, CELL_FRAMES, drawEosinophil);
   // anticuerpo IgG en forma de "Y"
   makeTexture(scene, 'antibody', 7, 8, 1, (p) => {
     const c = '#ffe46b';
@@ -803,6 +831,19 @@ export function generateTextures(scene) {
   makeTexture(scene, 'granule', 6, 6, 1, shot(['#b04a86', '#e58cc0', '#ffd0ea', '#ffffff'], 2.2));
   makeTexture(scene, 'granzyme', 6, 6, 1, shot(['#1f5a44', '#3a9a74', '#8ee0b0', '#e6fff2'], 2.2));
   makeTexture(scene, 'perforin', 6, 6, 1, shot(['#5a1a5c', '#a0368f', '#e070c0', '#ffe0f4'], 2.2));
+  // gránulo del eosinófilo: grande, naranja, con núcleo cristalino de MBP
+  makeTexture(scene, 'mbp', 8, 8, 1, (p) => {
+    p.blob(4, 4, 3, ['#8a2a10', '#d0501e', '#ff8a4a', '#ffd0a0']);
+    p.outline('#ff8a4a');
+    p.rect(3, 3, 2, 2, '#ffe8c8');
+    p.set(3, 3, '#ffffff');
+  });
+  // bomba de ECP (habilidad del eosinófilo)
+  makeTexture(scene, 'ecpbomb', 12, 12, 2, (p, f) => {
+    p.blob(6, 6, 4.4, ['#7a200c', '#c8481a', '#ff8a4a', '#ffe0b0']);
+    for (const [x, y] of [[4, 4], [8, 5], [5, 8], [7, 7]]) p.set(x, y, f ? '#fff0c0' : '#ffb070');
+    p.outline('#2a0a06');
+  });
   makeTexture(scene, 'toxin', 7, 7, 1, orb(['#7a1010', '#c42a2a', '#ff6a5a', '#ffd0c0'], 2.6, 7));
   makeTexture(scene, 'pyocyanin', 7, 7, 1, orb(['#124a5a', '#1f8aa0', '#5fd6e0', '#d0ffff'], 2.6, 7));
   makeTexture(scene, 'spore', 5, 5, 1, orb(CREAM, 1.7, 5));
@@ -901,7 +942,7 @@ export function createAnimations(scene) {
     });
   };
   // células jugables: reposo (0-3) y migración (4-7)
-  for (const [tex, rate] of [['neutrophil', 5], ['macrophage', 4], ['nkcell', 5], ['tcell', 6], ['bcell', 5]]) {
+  for (const [tex, rate] of [['neutrophil', 5], ['macrophage', 4], ['nkcell', 5], ['tcell', 6], ['bcell', 5], ['eosinophil', 5]]) {
     anim(`${tex}_idle`, tex, [0, 1, 2, 3], rate);
     anim(`${tex}_move`, tex, [4, 5, 6, 7], rate * 2.2);
   }
@@ -928,6 +969,9 @@ export function createAnimations(scene) {
   anim('protein_idle', 'protein', [0, 1], 4);
   anim('stemcell_idle', 'stemcell', [0, 1], 2);
   anim('dendritic_idle', 'dendritic', [0, 1], 2);
+  anim('memcell_idle', 'memcell', [0, 1], 2);
+  anim('thermo_idle', 'thermo', [0, 1], 1.5);
+  anim('pod_bubbles', 'pod_front', [0, 1, 2, 3], 5);
   anim('h_platelet_idle', 'h_platelet', [0, 1], 3);
   anim('h_dendritic_idle', 'h_dendritic', [0, 1], 3);
   anim('h_mast_idle', 'h_mast', [0, 1], 3);

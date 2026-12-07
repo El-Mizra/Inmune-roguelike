@@ -152,19 +152,22 @@ export const CELLS = {
       maxArmor: 3,
       maxAtp: 100,
       speed: 114,
-      damage: 2.5,
-      fireRate: 3.2,
-      bulletSpeed: 260,
-      spread: 0.04,
-      range: 140,
+      damage: 1.5,
+      fireRate: 2.1,
+      bulletSpeed: 270,
+      spread: 0.03,
+      range: 105,
     },
     weapon: {
       type: 'projectile',
       texture: 'perforin',
-      name: { es: 'Perforina y granzimas', en: 'Perforin and granzymes' },
+      // ráfaga de 3 perdigones en abanico: devastadora a quemarropa
+      pellets: 3,
+      pelletSpread: 0.2,
+      name: { es: 'Perforina a quemarropa', en: 'Point-blank perforin' },
       desc: {
-        es: 'Disparos de corto alcance: +100% de daño a células infectadas, +50% al cáncer y +30% a virus.',
-        en: 'Short-range shots: +100% damage to infected cells, +50% to cancer and +30% to viruses.',
+        es: 'Ráfaga corta de 3 perdigones: devastadora de cerca, inútil de lejos. +100% de daño a células infectadas, +50% al cáncer y +30% a virus.',
+        en: 'A short burst of 3 pellets: devastating up close, useless from afar. +100% damage to infected cells, +50% to cancer and +30% to viruses.',
       },
     },
     skill: {
@@ -228,10 +231,13 @@ export const CELLS = {
     weapon: {
       type: 'projectile',
       texture: 'granzyme',
+      // las granzimas giran hacia su objetivo; golpear seguido al mismo sube el daño
+      homing: 3.2,
+      focus: true,
       name: { es: 'Granzimas dirigidas', en: 'Targeted granzymes' },
       desc: {
-        es: '+150% de daño a células infectadas, +50% a virus y +30% al cáncer. Aprende: cada eliminado de una especie aumenta tu daño contra ella.',
-        en: '+150% damage to infected cells, +50% to viruses and +30% to cancer. Learns: each kill of a species raises your damage against it.',
+        es: 'Proyectiles que persiguen al objetivo. Cada golpe seguido al mismo enemigo hace +12% de daño (hasta +60%). +150% a células infectadas, +50% a virus y +30% al cáncer. Aprende: cada eliminado de una especie sube tu daño contra ella.',
+        en: 'Shots that chase their target. Each consecutive hit on the same enemy deals +12% damage (up to +60%). +150% to infected cells, +50% to viruses and +30% to cancer. Learns: each kill of a species raises your damage against it.',
       },
     },
     skill: {
@@ -296,10 +302,12 @@ export const CELLS = {
       opsonize: true,
       // neutraliza: los viriones libres caen de un solo impacto
       neutralize: ['hsv1', 'rotavirus', 'rabiesv'],
+      // cada 4 anticuerpos pegados al mismo microbio activan el complemento (MAC)
+      complement: 4,
       name: { es: 'Anticuerpos (IgG)', en: 'Antibodies (IgG)' },
       desc: {
-        es: 'Largo alcance y poco daño, pero marcan (opsonizan) al enemigo: recibe +30% de daño de todo durante 4 s. Neutralizan los virus libres de un impacto.',
-        en: 'Long range and low damage, but they tag (opsonize) enemies: +30% damage taken from everything for 4 s. They neutralize free viruses in one hit.',
+        es: 'Largo alcance y poco daño, pero marcan (opsonizan) al enemigo: recibe +30% de daño de todo durante 4 s. Con 4 anticuerpos encima, el complemento le abre un poro (gran daño). Neutralizan los virus libres de un impacto.',
+        en: 'Long range and low damage, but they tag (opsonize) enemies: +30% damage taken from everything for 4 s. With 4 antibodies on it, complement punches a pore in it (big damage). They neutralize free viruses in one hit.',
       },
     },
     skill: {
@@ -337,9 +345,78 @@ export const CELLS = {
       ],
     },
   },
+  eosinophil: {
+    playable: true,
+    unlock: {
+      check: (s) => ['giardia', 'toxo', 'naegleria', 'giardiaboss'].reduce((a, id) => a + (s.kills[id] || 0), 0) >= 20,
+      progress: (s) => [['giardia', 'toxo', 'naegleria', 'giardiaboss'].reduce((a, id) => a + (s.kills[id] || 0), 0), 20],
+      text: { es: 'Elimina 20 parásitos (Giardia, Toxoplasma o Naegleria).', en: 'Eliminate 20 parasites (Giardia, Toxoplasma or Naegleria).' },
+    },
+    texture: 'eosinophil',
+    podColor: 0xf0a080,
+    name: { es: 'Eosinófilo', en: 'Eosinophil' },
+    branch: 'innate',
+    bonus: { protozoan: 0.6 },
+    stats: {
+      maxHp: 6,
+      maxArmor: 3,
+      maxAtp: 100,
+      speed: 100,
+      damage: 2.2,
+      fireRate: 2.4,
+      bulletSpeed: 200,
+      spread: 0.05,
+      range: 175,
+    },
+    weapon: {
+      type: 'projectile',
+      texture: 'mbp',
+      // el gránulo estalla al chocar y daña a los que están alrededor
+      splash: 16,
+      name: { es: 'Gránulos de MBP', en: 'MBP granules' },
+      desc: {
+        es: 'Gránulos lentos que estallan al impactar y dañan a todo lo que está cerca (60% del daño). +60% de daño a parásitos.',
+        en: 'Slow granules that burst on impact and hurt everything nearby (60% of the damage). +60% damage to parasites.',
+      },
+    },
+    skill: {
+      id: 'ecp',
+      short: { es: 'ECP', en: 'ECP' },
+      cost: 40,
+      cooldown: 8000,
+      duration: 3000,
+      radius: 38,
+      range: 95,
+      name: { es: 'Bomba de ECP', en: 'ECP bomb' },
+      desc: {
+        es: 'Lanzas una carga de proteína catiónica que cae donde apuntas, estalla con mucho daño y deja un charco corrosivo 3 s.',
+        en: 'You lob a charge of cationic protein that lands where you aim, bursts for heavy damage and leaves a corrosive puddle for 3 s.',
+      },
+    },
+    summary: {
+      es: 'Artillería contra parásitos: gránulos explosivos y bombas de proteína.',
+      en: 'Anti-parasite artillery: exploding granules and protein bombs.',
+    },
+    facts: {
+      es: [
+        'Su nombre viene de la eosina, el colorante rojo-anaranjado que tiñe sus gránulos en el microscopio.',
+        'Su núcleo suele tener dos lóbulos, como unos audífonos.',
+        'Es experto en parásitos demasiado grandes para fagocitarlos: se pega a ellos y les vacía encima sus gránulos.',
+        'Sus gránulos guardan proteína básica mayor (MBP), proteína catiónica (ECP), peroxidasa y una neurotoxina.',
+        'También participa en las alergias y el asma; la interleucina 5 (IL-5) es la señal que lo fabrica y activa.',
+      ],
+      en: [
+        'Its name comes from eosin, the orange-red dye that stains its granules under the microscope.',
+        'Its nucleus usually has two lobes, like a pair of headphones.',
+        'It specializes in parasites too big to phagocytose: it sticks to them and empties its granules onto them.',
+        'Its granules hold major basic protein (MBP), cationic protein (ECP), peroxidase and a neurotoxin.',
+        'It is also involved in allergies and asthma; interleukin 5 (IL-5) is the signal that makes and activates it.',
+      ],
+    },
+  },
 };
 
-export const CELL_ORDER = ['neutrophil', 'macrophage', 'nk', 'tcd8', 'bcell'];
+export const CELL_ORDER = ['neutrophil', 'macrophage', 'nk', 'tcd8', 'bcell', 'eosinophil'];
 
 // Una célula se puede elegir si es jugable y cumple su condición de desbloqueo.
 // avance hacia el desbloqueo: [actual, meta]

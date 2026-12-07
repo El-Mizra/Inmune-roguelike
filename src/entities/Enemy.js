@@ -44,7 +44,9 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     // los jefes crecen con el poder de la célula (+4,5% por mejora, hasta +60%)
     // para que no se derritan al final de la partida
     const bossMult = Math.min(1.6, 1 + 0.045 * (scene.run?.upgrades?.length || 0));
-    const hpMult = def.boss ? bossMult : scene.hpMult;
+    // dificultad Sepsis: la vida extra (scene.hpMult ya la incluye) y la de los jefes
+    const sm = scene.sepsis;
+    const hpMult = def.boss ? bossMult * (sm ? sm.hp * sm.bossHp : 1) : scene.hpMult;
     this.maxHp = Math.round(def.hp * hpMult * (opts.hpMult || 1));
     this.hp = this.maxHp;
     this.tags = def.tags;
@@ -76,7 +78,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   speedNow() {
     const slow = this.gt < this.slowUntil ? this.slowFactor : 1;
-    return this.def.speed * slow * this.scene.player.stats.enemySlow;
+    return this.def.speed * slow * this.scene.player.stats.enemySlow * (this.scene.sepsis?.speed || 1);
   }
 
   moveToward(tx, ty, speed) {
@@ -185,6 +187,11 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.hp -= dmg;
     const burn = source === 'burn';
     this.scene.showDamage(this.x, this.y - this.height / 2, dmg, burn);
+    // diana de práctica de la médula ósea: anota el daño y nunca muere
+    if (this.practice) {
+      this.scene.dpsLog?.push([this.gt, dmg]);
+      if (this.hp <= 0) this.hp = this.maxHp;
+    }
     if (burn) {
       // la quemadura no destella ni suena (si no, sería un ruido constante)
       if (this.hp <= 0) this.die();
@@ -259,6 +266,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   ai_saureus() {
     if (this.dummy) {
       this.setVelocity(0, 0);
+      // la diana vuelve a su sitio aunque la empujen los golpes
+      if (this.practice && (this.x !== this.homeX || this.y !== this.homeY)) this.body.reset(this.homeX, this.homeY);
       return;
     }
     const p = this.scene.player;

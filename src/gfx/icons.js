@@ -173,6 +173,80 @@ const ICONS = {
     p.line(6, 7, 10, 7, '#fff0a0');
     p.line(10, 7, 7, 14, '#fff0a0');
   },
+  // integrina LFA-1: dos patas que se agarran a la pared (con estela)
+  lfa1(p) {
+    for (const [y, l] of [[4, 4], [7, 6], [10, 4]]) p.line(0, y, l, y, PINK[1]);
+    thick(p, 7, 3, 7, 11, GREEN[2]);
+    thick(p, 11, 3, 11, 11, BLUE[2]);
+    p.rect(6, 12, 7, 2, CREAM[1]);
+    p.rect(5, 14, 9, 1, CREAM[0]);
+    p.blob(7.5, 3, 1.6, GREEN);
+    p.blob(11.5, 3, 1.6, BLUE);
+  },
+  // lamelipodio de actina ramificada (Arp2/3) con chispa
+  arp23(p) {
+    p.blob(6, 9, 4.6, PINK);
+    for (const [x0, y0, x1, y1] of [[9, 9, 14, 4], [11, 7, 14, 9], [10, 11, 14, 13], [12, 5, 12, 2]]) p.line(x0, y0, x1, y1, CREAM[2]);
+    p.set(14, 4, '#ffffff');
+    p.set(14, 13, '#ffffff');
+    p.disc(4.5, 7.5, 1, PINK[3]);
+  },
+  // red de ADN con histonas y elastasa (tijeras)
+  elastase(p) {
+    for (const [x0, y0, x1, y1] of [[1, 3, 14, 12], [2, 12, 13, 2], [1, 8, 15, 7], [7, 1, 9, 15]]) p.line(x0, y0, x1, y1, '#cfe0ff');
+    for (const [x, y] of [[4, 5], [11, 4], [5, 11], [12, 11], [8, 8]]) p.blob(x, y, 1.6, VIOLET);
+    p.set(8, 7, '#ffffff');
+  },
+  // óxido nítrico: molécula N=O con llamita
+  inos(p) {
+    p.blob(5, 9, 3.4, BLUE);
+    p.blob(11, 9, 3.4, RED);
+    p.rect(7, 8, 2, 2, '#ffffff');
+    p.line(12, 5, 13, 1, ORANGE[2]);
+    p.line(13, 5, 15, 2, ORANGE[3]);
+    p.line(11, 5, 10, 2, ORANGE[2]);
+  },
+  // NK que salta de un blanco a otro
+  serial(p) {
+    p.blob(3.5, 12, 2.6, RED);
+    p.blob(12.5, 12, 2.6, RED);
+    p.blob(8, 4.5, 3.2, VIOLET);
+    p.line(5, 9, 7, 7, '#e8d0ff');
+    p.line(11, 9, 9, 7, '#e8d0ff');
+    p.set(8, 4, VIOLET[3]);
+  },
+  // IL-2: tres linfocitos clonados
+  il2(p) {
+    p.blob(4, 11, 3, GREEN);
+    p.blob(12, 11, 3, GREEN);
+    p.blob(8, 4.5, 3.2, GREEN);
+    p.set(3, 10, GREEN[3]);
+    p.set(11, 10, GREEN[3]);
+    p.set(7, 3, GREEN[3]);
+    p.rect(7, 9, 2, 5, GOLD[2]);
+    p.rect(6, 10, 4, 1, GOLD[2]);
+  },
+  // pentámero de IgM: estrella de 5 anticuerpos en "Y"
+  igm(p) {
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+      const x = 8 + Math.cos(a) * 5;
+      const y = 8 + Math.sin(a) * 5;
+      p.line(8 + Math.cos(a) * 2, 8 + Math.sin(a) * 2, x, y, GOLD[2]);
+      p.line(x, y, x + Math.cos(a - 0.7) * 2, y + Math.sin(a - 0.7) * 2, GOLD[3]);
+      p.line(x, y, x + Math.cos(a + 0.7) * 2, y + Math.sin(a + 0.7) * 2, GOLD[3]);
+    }
+    p.blob(8, 8, 1.8, GOLD);
+  },
+  // IL-5: tres bombas de ECP en abanico
+  il5(p) {
+    p.blob(3.5, 10, 2.4, ORANGE);
+    p.blob(8, 5, 2.8, ORANGE);
+    p.blob(12.5, 10, 2.4, ORANGE);
+    p.set(7, 4, ORANGE[3]);
+    p.line(3, 14, 13, 14, RED[1]);
+    p.set(8, 13, '#fff0a0');
+  },
 };
 
 export function generateUpgradeIcons(scene) {

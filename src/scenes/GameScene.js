@@ -4,18 +4,20 @@ import { autotile, drawFloorStains, VIS_SOLID_MAX, TILESETS } from '../gfx/tiles
 import { DOOR_FRAME } from '../gfx/sprites.js';
 import { BIG_DECOR } from '../gfx/decor.js';
 import { makeHazardTexture } from '../gfx/fx.js';
+import { makeNetTexture, ringBurst, makeSwipeTexture, makePixelRing } from '../gfx/skillfx.js';
 import { HELPERS, MAX_HELPERS } from '../data/shop.js';
-import { Player } from '../entities/Player.js';
+import { Player, buildStats } from '../entities/Player.js';
 import { CELLS, CELL_ORDER, isUnlocked } from '../data/cells.js';
 import { Enemy } from '../entities/Enemy.js';
 import { MRSABoss, MelanomaBoss, GiardiaBoss, CDiffBoss, RabiesBoss, GlioblastomaBoss } from '../entities/Bosses.js';
 import { ZONES, zoneOf, floorLabel, TOTAL_FLOORS, isBossFloor, bossFor, BOSS_IDS } from '../data/zones.js';
 import { ENEMIES, FLOOR_POOLS, CODEX_PATHOGENS } from '../data/enemies.js';
-import { UPGRADES, UPGRADE_IDS } from '../data/upgrades.js';
+import { UPGRADES, UPGRADE_IDS, RARITY_WEIGHT, SYNERGIES, upgradeFits, synergyCompletedBy } from '../data/upgrades.js';
 import { Controls } from '../systems/controls.js';
 import { Save, memoryTier } from '../systems/storage.js';
 import { t, lang, N, L } from '../systems/i18n.js';
 import { Sfx, Music } from '../systems/sfx.js';
+import { sepsisMods, sepsisReward, SEPSIS, SEPSIS_MAX } from '../data/sepsis.js';
 
 const BURST_COLORS = {
   saureus: 0xefc24a,
@@ -56,6 +58,7 @@ const TUT_STEPS = [
   { id: 'portal' },
   { id: 'attack', device: true },
   { id: 'skill', device: true },
+  { id: 'dodge', device: true },
   { id: 'hud', info: true },
   { id: 'rooms' },
 ];
@@ -76,13 +79,16 @@ export function newRun(cellId, tutorial = false) {
     // tutorial guiado + consejos durante la partida (se elige al escoger célula)
     tutorial,
     tips: {},
+    // dificultad Sepsis elegida en la médula ósea (0 = normal)
+    sepsis: Math.min(Save.settings.sepsis || 0, Save.sepsisMax),
     // versión de la estructura de la partida (3 pisos por zona desde la v0.6)
     v: 2,
   };
   // mejora permanente "Célula preactivada": empieza con una molécula al azar
   if (Save.metaLevel('startUp')) {
     const type = CELLS[cellId].weapon.type;
-    const pool = UPGRADE_IDS.filter((id) => !UPGRADES[id].only || UPGRADES[id].only === type);
+    // solo mejoras comunes y que sirvan para esta célula
+    const pool = UPGRADE_IDS.filter((id) => upgradeFits(id, cellId, type) && !UPGRADES[id].rarity);
     run.upgrades.push(pool[Math.floor(Math.random() * pool.length)]);
   }
   return run;
@@ -91,7 +97,7 @@ export function newRun(cellId, tutorial = false) {
 // partículas ambientales por zona: proteínas y citocinas (piel), moco y
 // microbiota (intestino), chispas de los axones (cerebro), grasa y plaquetas (médula)
 // color de la estela de cada proyectil propio
-const TRAIL_TINT = { granule: 0xff9ad0, granzyme: 0x8ee0b0, perforin: 0xe070c0, antibody: 0xffe46b };
+const TRAIL_TINT = { granule: 0xff9ad0, granzyme: 0x8ee0b0, perforin: 0xe070c0, antibody: 0xffe46b, mbp: 0xff8a4a };
 
 const AMBIENT_TINT = {
   skin: [0xf4d8e0, 0xc7787f, 0xffd166],
@@ -122,7 +128,9 @@ export class GameScene extends Phaser.Scene {
     // la vida de los enemigos crece por piso, más despacio a partir de la zona 3
     // (las mejoras acumuladas ya compensan; si no, los pisos 3-x se vuelven lentos)
     const fl = Math.max(0, this.floorIndex);
-    this.hpMult = 1 + Math.min(fl, 5) * 0.2 + Math.max(0, fl - 5) * 0.1;
+    // dificultad Sepsis (0 = normal): reglas acumuladas de src/data/sepsis.js
+    this.sepsis = sepsisMods(this.run.sepsis || 0);
+    this.hpMult = (1 + Math.min(fl, 5) * 0.2 + Math.max(0, fl - 5) * 0.1) * this.sepsis.hp;
     this.isHub = this.floorIndex < 0;
     // partidas guardadas antes de existir la tienda
     this.run.proteins = this.run.proteins || 0;
@@ -197,7 +205,12 @@ export class GameScene extends Phaser.Scene {
     this.physics.add.overlap(this.playerBullets, this.enemies, this.onBulletHit, null, this);
     this.physics.add.overlap(this.player, this.enemyBullets, (p, b) => {
       if (!b.active) return;
-      p.hurt(this.gt, b.damage || 1, b.src);
+      // al esquivar, los proyectiles atraviesan a la célula; rozar uno devuelve ATP
+      if (p.dodging(this.gt)) {
+        if (!p.perfectDodge) this.onPerfectDodge();
+        return;
+      }
+      if (p.hurt(this.gt, b.damage || 1, b.src) && this.run.tips.hurt) this.tip('dodge');
       this.killBullet(b);
     });
     this.physics.add.overlap(this.player, this.enemies, (p, e) => {
@@ -272,7 +285,7 @@ export class GameScene extends Phaser.Scene {
     // parpadean como chispas de los axones
 
     // --- entrada (teclado y ratón) ---
-    this.keys = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,ESC,J,K,E,P,T,ENTER');
+    this.keys = this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,ESC,J,K,E,P,T,ENTER,SHIFT,L');
     this.input.mouse?.disableContextMenu();
     this.input.on('pointerdown', (p) => {
       if (p.wasTouch) return;
@@ -294,9 +307,11 @@ export class GameScene extends Phaser.Scene {
     if (!this.scene.isActive('UI')) this.scene.launch('UI');
     else this.scene.get('UI').events.emit('floorchanged');
     this.time.delayedCall(250, () => {
-      if (this.isHub) this.events.emit('banner', t('marrow'), t('marrowSub'));
+      // tras cambiar de célula en una cápsula solo se anuncia la célula nueva
+      if (this.isHub && this.swapped) this.events.emit('banner', L(this.player.cell.name), '', 1200);
+      else if (this.isHub) this.events.emit('banner', t('marrow'), t('marrowSub'));
       else this.events.emit('banner', `${t('floor')} ${floorLabel(this.floorIndex)}`, L(this.zoneDef.name));
-      if (this.tut) this.time.delayedCall(2400, () => this.setTutStep(this.tut.first));
+      if (this.tut) this.time.delayedCall(this.swapped ? 1400 : 2400, () => this.setTutStep(this.tut.first));
       else if (this.floorIndex === 0 && !this.run.tutorial) this.events.emit('hint', Save.isTouch ? t('controlsTouch') : t('controlsPc'));
       // consejo al llegar a una zona nueva del cuerpo
       if (this.floorIndex > 0 && zoneOf(this.floorIndex) !== zoneOf(this.floorIndex - 1)) this.time.delayedCall(2600, () => this.tip('zone'));
@@ -362,13 +377,21 @@ export class GameScene extends Phaser.Scene {
     for (const e of this.enemies.getChildren().slice()) if (e.active) e.tick(dt);
 
     for (const b of this.playerBullets.getChildren()) if (b.active && this.gt >= b.dieAt) this.killBullet(b, false);
+    this.updateHoming(dt);
     this.updateTrails();
     for (const b of this.enemyBullets.getChildren()) if (b.active && this.gt >= b.dieAt) this.killBullet(b, false);
 
     this.updateCameraLead(dt);
+    this.updateAbMarks();
+    this.updateSkillAura();
     this.updateNets();
+    this.updatePools();
     this.updateHazards();
     this.updateVendors();
+    if (this.isHub) {
+      this.updatePods();
+      this.updatePractice();
+    }
     this.updateHelpers(dt);
     this.updatePickups(dt);
     this.updateRooms();
@@ -425,6 +448,16 @@ export class GameScene extends Phaser.Scene {
 
     if (wantFire && p.canFire(this.gt)) p.fire(this.gt, dir.x, dir.y);
 
+    if (Phaser.Input.Keyboard.JustDown(k.SHIFT) || Phaser.Input.Keyboard.JustDown(k.L) || Controls.dodgeQueued) {
+      Controls.dodgeQueued = false;
+      // en la dirección en que te mueves (quieta: hacia donde te moviste por última vez)
+      const dx = len > 0.1 ? mx / Math.max(len, 1e-3) : this.lastMove.x;
+      const dy = len > 0.1 ? my / Math.max(len, 1e-3) : this.lastMove.y;
+      const n = Math.hypot(dx, dy) || 1;
+      if (p.dodge(this.gt, dx / n, dy / n)) this.onDodge();
+      else if (this.gt >= p.dodgeReadyAt && this.gt >= p.dashUntil) this.floatText(p.x, p.y - 14, 'ATP', '#ffe46b');
+    }
+
     if (Phaser.Input.Keyboard.JustDown(k.SPACE) || Phaser.Input.Keyboard.JustDown(k.K) || Phaser.Input.Keyboard.JustDown(k.E) || this.queueSkill || Controls.skillQueued) {
       this.queueSkill = false;
       Controls.skillQueued = false;
@@ -442,7 +475,13 @@ export class GameScene extends Phaser.Scene {
     g.fillRect(Math.round(p.x + dir.x * 18), Math.round(p.y + dir.y * 18), 1, 1);
     if (target) {
       const r = (target.radius || 6) + 4;
-      g.lineStyle(1, 0xffd166, 0.9);
+      // linfocito T: el reconocimiento del objetivo se ve en las esquinas (verde)
+      const st = p.cell.weapon.focus && target === p.focusTarget ? p.focusStacks || 0 : 0;
+      g.lineStyle(1, st ? 0x8ee0b0 : 0xffd166, 0.9);
+      for (let i = 0; i < st; i++) {
+        g.fillStyle(0x8ee0b0, 1);
+        g.fillRect(Math.round(target.x) - r + 1 + i * 3, Math.round(target.y) + r + 2, 2, 2);
+      }
       const x = Math.round(target.x);
       const y = Math.round(target.y);
       for (const [sx, sy] of [
@@ -517,7 +556,7 @@ export class GameScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------
   // Proyectiles
-  firePlayerBullet(x, y, ang, { speed, damage, pierce, life, texture = 'granule', opsonize = false, neutralize = null }) {
+  firePlayerBullet(x, y, ang, { speed, damage, pierce, life, texture = 'granule', opsonize = false, neutralize = null, homing = 0, focus = false, complement = 0, splash = 0, ab = 1 }) {
     const b = this.playerBullets.get(x, y, texture);
     if (!b) return;
     b.enableBody(true, x, y, true, true);
@@ -531,6 +570,12 @@ export class GameScene extends Phaser.Scene {
     b.hits = new Set();
     b.opsonize = opsonize;
     b.neutralize = neutralize;
+    b.homing = homing;
+    b.speed = speed;
+    b.focus = focus;
+    b.complement = complement;
+    b.ab = ab;
+    b.splash = splash;
     b.setRotation(texture === 'antibody' ? ang + Math.PI / 2 : 0);
     // los proyectiles propios brillan (mezcla aditiva); los enemigos no
     b.setBlendMode(Phaser.BlendModes.ADD);
@@ -541,6 +586,35 @@ export class GameScene extends Phaser.Scene {
       this.lastMuzzle = this.gt;
       const f = this.glowAt(x + Math.cos(ang) * 4, y + Math.sin(ang) * 4, b.trailTint, 10, 0.35, 0.9, false);
       this.tweens.add({ targets: f, alpha: 0, duration: 90, onComplete: () => f.destroy() });
+    }
+  }
+
+  // Granzimas dirigidas (linfocito T): giran poco a poco hacia su objetivo,
+  // de preferencia el que la célula está "reconociendo" (ver onBulletHit)
+  updateHoming(dt) {
+    const p = this.player;
+    for (const b of this.playerBullets.getChildren()) {
+      if (!b.active || !b.homing) continue;
+      let tgt = p.focusTarget && p.focusTarget.active && !p.focusTarget.dying && !b.hits.has(p.focusTarget) ? p.focusTarget : null;
+      if (tgt && Phaser.Math.Distance.Between(b.x, b.y, tgt.x, tgt.y) > 150) tgt = null;
+      if (!tgt) {
+        let bd = 90;
+        for (const e of this.enemies.getChildren()) {
+          if (!e.active || e.dying || b.hits.has(e) || (e.stealth && !p.cell.seesStealth)) continue;
+          const d = Phaser.Math.Distance.Between(b.x, b.y, e.x, e.y);
+          if (d < bd) {
+            bd = d;
+            tgt = e;
+          }
+        }
+      }
+      if (!tgt) continue;
+      const v = b.body.velocity;
+      const cur = Math.atan2(v.y, v.x);
+      const want = Math.atan2(tgt.y - b.y, tgt.x - b.x);
+      const diff = Phaser.Math.Angle.Wrap(want - cur);
+      const step = Phaser.Math.Clamp(diff, -b.homing * (dt / 1000), b.homing * (dt / 1000));
+      b.setVelocity(Math.cos(cur + step) * b.speed, Math.sin(cur + step) * b.speed);
     }
   }
 
@@ -562,6 +636,7 @@ export class GameScene extends Phaser.Scene {
     b.setDepth(9);
     const r = Math.min(b.width, b.height) / 2 - 1;
     b.body.setCircle(r, b.width / 2 - r, b.height / 2 - r);
+    speed *= this.sepsis.shot;
     b.setVelocity(Math.cos(ang) * speed, Math.sin(ang) * speed);
     b.damage = damage;
     b.src = src;
@@ -584,9 +659,23 @@ export class GameScene extends Phaser.Scene {
     if (b.neutralize && b.neutralize.includes(e.id)) dmg = Math.max(dmg, e.hp + 1);
     if (b.opsonize && !e.def.boss) e.opsonize(4000);
     else if (b.opsonize) e.opsonize(1500);
+    // reconocimiento del TCR: cada golpe seguido al mismo objetivo pega más fuerte
+    const p = this.player;
+    if (b.focus) {
+      if (p.focusTarget === e) p.focusStacks = Math.min(p.stats.focusMax || 5, (p.focusStacks || 0) + 1);
+      else {
+        p.focusTarget = e;
+        p.focusStacks = 0;
+      }
+      dmg *= 1 + 0.12 * p.focusStacks;
+    }
     const willDie = e.hp - dmg <= 0;
     e.takeDamage(dmg, 'shot');
-    if (!willDie && this.player.stats.burn) e.ignite(dmg * this.player.stats.burn);
+    // anticuerpos acumulados: al juntarse varios, el complemento perfora la membrana
+    if (b.complement && !willDie && e.active && !e.dying) this.addComplement(e, b.complement, b.ab || 1);
+    // gránulos que estallan (eosinófilo): daño en área alrededor del impacto
+    if (b.splash) this.granuleBurst(b.x, b.y, b.splash, b.damage * 0.6, e);
+    if (!willDie && p.stats.burn) e.ignite(dmg * p.stats.burn);
     // empuje leve en la dirección del disparo: el golpe "pesa"
     if (!willDie && e.active && !e.def.boss && e.body && e.body.enable && !e.body.immovable && !e.attached) {
       const v = b.body.velocity;
@@ -598,18 +687,84 @@ export class GameScene extends Phaser.Scene {
     else this.killBullet(b);
   }
 
+  // Vía clásica del complemento: C1q se une a los anticuerpos pegados al
+  // microbio; al llegar a `need` marcas se forma el complejo de ataque a la
+  // membrana (MAC), que abre un poro y hace mucho daño de golpe.
+  addComplement(e, need, n = 1) {
+    if (e.def.boss) need += 2;
+    e.abStacks = (e.abStacks || 0) + n;
+    e.abLast = this.gt;
+    if (!e.abMarks) {
+      e.abMarks = this.add.graphics().setDepth(12);
+    }
+    if (e.abStacks >= need) {
+      e.abStacks = 0;
+      const p = this.player;
+      const dmg = p.stats.damage * 4 * (p.stats.macMult || 1) * p.damageMultiplier(e.def, e.id);
+      this.macBurst(e.x, e.y);
+      e.takeDamage(dmg, 'complement');
+    }
+    this.drawAbMarks(e, need);
+  }
+
+  drawAbMarks(e, need) {
+    const g = e.abMarks;
+    if (!g) return;
+    g.clear();
+    if (!e.active || e.dying || !e.abStacks) return;
+    const r = (e.radius || 6) + 5;
+    for (let i = 0; i < e.abStacks; i++) {
+      const a = -Math.PI / 2 + (i / need) * Math.PI * 2;
+      g.fillStyle(0x12060c, 1);
+      g.fillRect(Math.round(e.x + Math.cos(a) * r) - 2, Math.round(e.y + Math.sin(a) * r) - 2, 4, 4);
+      g.fillStyle(0xffe46b, 1);
+      g.fillRect(Math.round(e.x + Math.cos(a) * r) - 1, Math.round(e.y + Math.sin(a) * r) - 1, 2, 2);
+    }
+  }
+
+  updateAbMarks() {
+    for (const e of this.enemies.getChildren()) {
+      if (!e.abMarks) continue;
+      if (!e.active || e.dying) {
+        e.abMarks.destroy();
+        e.abMarks = null;
+        continue;
+      }
+      // las marcas se van si dejas de dispararle (el complemento se regula solo)
+      if (e.abStacks && this.gt - (e.abLast || 0) > 5000) e.abStacks = 0;
+      this.drawAbMarks(e, (this.player.cell.weapon.complement || 4) + (e.def.boss ? 2 : 0));
+    }
+  }
+
+  macBurst(x, y) {
+    ringBurst(this, x, y, 4, 20, 0xffe46b, 260, 12);
+    this.burstFx(x, y, 0xffe46b, 8);
+    this.floatText(x, y - 14, 'MAC', '#ffe46b', 700);
+    Sfx.mac?.();
+  }
+
+  // Eosinófilo: el gránulo estalla y su proteína básica mayor daña alrededor
+  granuleBurst(x, y, r, dmg, skip = null) {
+    ringBurst(this, x, y, 3, Math.round(r), 0xff8a4a, 200, 9);
+    const p = this.player;
+    for (const e of this.enemies.getChildren().slice()) {
+      if (!e.active || e.dying || e === skip) continue;
+      if (Phaser.Math.Distance.Between(x, y, e.x, e.y) > r + e.radius) continue;
+      e.takeDamage(dmg * p.damageMultiplier(e.def, e.id), 'splash');
+    }
+  }
+
   // ------------------------------------------------------------------
   // Macrófago: zarpazo con pseudópodos (fagocitosis)
   meleeSwing(x, y, ang, { reach, arc, damage, knockback = 0 }) {
-    const g = this.add.graphics().setDepth(11);
-    g.fillStyle(0xd4b08e, 0.55);
-    g.slice(x, y, reach, ang - arc / 2, ang + arc / 2, false);
-    g.fillPath();
-    g.lineStyle(2, 0xecd0ad, 0.9);
-    g.beginPath();
-    g.arc(x, y, reach, ang - arc / 2, ang + arc / 2, false);
-    g.strokePath();
-    this.tweens.add({ targets: g, alpha: 0, duration: 140, onComplete: () => g.destroy() });
+    // media luna de pseudópodo en pixel art (16 direcciones, 3 cuadros de barrido)
+    const dir16 = ((Math.round(ang / (Math.PI / 8)) % 16) + 16) % 16;
+    const key = makeSwipeTexture(this, Math.round(reach), arc, dir16);
+    const sw = this.add.image(Math.round(x), Math.round(y), key, 0).setDepth(11);
+    if (this.player.buffed(this.gt)) sw.setTint(0xffc89a);
+    this.time.delayedCall(35, () => sw.active && sw.setFrame(1));
+    this.time.delayedCall(70, () => sw.active && sw.setFrame(2));
+    this.tweens.add({ targets: sw, alpha: 0, delay: 90, duration: 110, onComplete: () => sw.destroy() });
     Sfx.swing();
 
     const inArc = (ox, oy, extra = 0) => {
@@ -696,22 +851,43 @@ export class GameScene extends Phaser.Scene {
   startSynapse(dx, dy) {
     const p = this.player;
     const speed = 380;
+    p.dashKind = 'synapse';
     p.dashUntil = this.gt + p.stats.skillDuration;
     p.dashVX = dx * speed;
     p.dashVY = dy * speed;
     p.invulnUntil = Math.max(p.invulnUntil, this.gt + p.stats.skillDuration + 120);
     p.dashHits = new Set();
     p.nextGhost = 0;
+    ringBurst(this, p.x, p.y, 3, 16, 0xc9a0ff, 200, 11);
     this.floatText(p.x, p.y - 14, this.lang === 'es' ? 'Granzimas' : 'Granzymes', '#c9a0ff');
   }
 
   updateSynapse() {
     const p = this.player;
-    if (!(this.gt < p.dashUntil)) return;
+    if (!(this.gt < p.dashUntil)) {
+      if (p.squashed) {
+        p.squashed = false;
+        p.setScale(1);
+      }
+      return;
+    }
+    const dodge = p.dashKind === 'dodge';
     if (this.gt >= p.nextGhost) {
-      p.nextGhost = this.gt + 35;
-      const ghost = this.add.image(p.x, p.y, p.texture.key, p.frame.name).setDepth(9).setAlpha(0.5).setTint(0xb48cff);
-      this.tweens.add({ targets: ghost, alpha: 0, duration: 220, onComplete: () => ghost.destroy() });
+      p.nextGhost = this.gt + (dodge ? 30 : 35);
+      const ghost = this.add
+        .image(p.x, p.y, p.texture.key, p.frame.name)
+        .setDepth(9)
+        .setFlipX(p.flipX)
+        .setAlpha(dodge ? 0.4 : 0.5)
+        .setTint(dodge ? p.cell.podColor || 0xffffff : 0xb48cff);
+      this.tweens.add({ targets: ghost, alpha: 0, duration: dodge ? 180 : 220, onComplete: () => ghost.destroy() });
+    }
+    if (dodge) {
+      // se estira en la dirección del impulso
+      const horiz = Math.abs(p.dashVX) >= Math.abs(p.dashVY);
+      p.setScale(horiz ? 1.22 : 0.84, horiz ? 0.84 : 1.22);
+      p.squashed = true;
+      return;
     }
     const base = p.cell.skill.damage;
     for (const e of this.enemies.getChildren().slice()) {
@@ -721,13 +897,82 @@ export class GameScene extends Phaser.Scene {
       let dmg = base * p.damageMultiplier(e.def, e.id);
       if (e.stealth) dmg /= e.dmgTakenMult;
       e.takeDamage(dmg, 'synapse');
+      ringBurst(this, e.x, e.y, 2, Math.round((e.radius || 6) + 8), 0xc9a0ff, 220, 12);
+      // citotoxicidad en serie: cada muerte recarga la habilidad
+      if (p.stats.serialKill && (!e.active || e.dying || e.hp <= 0) && e.countsForClear !== false) {
+        p.skillReadyAt = Math.max(this.gt, p.skillReadyAt - 2000);
+        p.addAtp(8);
+        this.floatText(p.x, p.y - 18, '+8 ATP', '#c9a0ff', 600);
+      }
       this.burstFx(e.x, e.y, 0xc9a0ff, 6);
     }
+  }
+
+  // Esquiva: polvo en el suelo al arrancar
+  onDodge() {
+    const p = this.player;
+    this.puff(p.x - p.dashVX * 0.02, p.y + 4 - p.dashVY * 0.02, 0xf4d8e0);
+    if (this.tut) this.tut.dodged = true;
+  }
+
+  // Esquiva justa: un proyectil pasó a través de la célula mientras esquivaba
+  onPerfectDodge() {
+    const p = this.player;
+    p.perfectDodge = true;
+    Sfx.perfectDodge();
+    const gain = Math.round(p.stats.dodgeCost * (0.6 + (p.stats.dodgeRefund || 0)));
+    p.addAtp(gain);
+    this.floatText(p.x, p.y - 16, `+${gain} ATP`, '#ffe46b', 700);
+    const f = this.glowAt(p.x, p.y, 0xffe46b, 9, 0.6, 0.7, false);
+    this.tweens.add({ targets: f, alpha: 0, scale: 1.1, duration: 260, onComplete: () => f.destroy() });
+    if (p.stats.dodgeShock) this.dodgeShock(p.x, p.y);
+  }
+
+  // Arp2/3: la esquiva justa suelta una onda que aparta y daña
+  dodgeShock(x, y) {
+    const p = this.player;
+    ringBurst(this, x, y, 5, 32, 0xf4d8e0, 300, 12);
+    for (const e of this.enemies.getChildren().slice()) {
+      if (!e.active || e.dying) continue;
+      if (Phaser.Math.Distance.Between(x, y, e.x, e.y) > 32 + e.radius) continue;
+      e.takeDamage(p.stats.damage * 1.5 * p.damageMultiplier(e.def, e.id), 'wave');
+      if (e.active && !e.dying && !e.def.boss && e.body && !e.body.immovable && !e.attached) {
+        const a = Math.atan2(e.y - y, e.x - x);
+        e.setVelocity(Math.cos(a) * 200, Math.sin(a) * 200);
+        e.knockUntil = this.gt + 220;
+      }
+    }
+    // también disuelve los proyectiles enemigos cercanos
+    for (const b of this.enemyBullets.getChildren()) if (b.active && Phaser.Math.Distance.Between(x, y, b.x, b.y) < 30) this.killBullet(b);
+  }
+
+  // Linfocito B: la célula plasmática suelta la ráfaga con un destello dorado
+  volleyFx(x, y) {
+    ringBurst(this, x, y, 4, 30, 0xffe46b, 300, 11);
+    const f = this.glowAt(x, y, 0xffe46b, 11, 1.2, 0.9, false);
+    this.tweens.add({ targets: f, alpha: 0, duration: 260, onComplete: () => f.destroy() });
+  }
+
+  // Aura de las habilidades que duran (activación M1): chispas naranjas
+  updateSkillAura() {
+    const p = this.player;
+    if (p.dead || !p.buffed(this.gt) || this.gt < (this.nextAura || 0)) return;
+    this.nextAura = this.gt + 90;
+    const a = Math.random() * Math.PI * 2;
+    const spark = this.add.image(Math.round(p.x + Math.cos(a) * 9), Math.round(p.y + Math.sin(a) * 7), 'pixel').setDepth(11).setTint(Math.random() < 0.5 ? 0xffb27a : 0xffe0b0).setBlendMode(Phaser.BlendModes.ADD);
+    this.tweens.add({ targets: spark, y: spark.y - 8, alpha: 0, duration: 420, onComplete: () => spark.destroy() });
   }
 
   // Linfocito T CD8: expansión clonal (aliados temporales)
   spawnClones(n, duration) {
     const p = this.player;
+    n += p.stats.extraClones || 0;
+    // mitosis: la célula se "parte" (dos siluetas que se separan) y sale un anillo
+    ringBurst(this, p.x, p.y, 4, 26, 0x93c7ad, 320, 11);
+    for (const dx of [-1, 1]) {
+      const ghost = this.add.image(p.x, p.y, p.texture.key, p.frame.name).setDepth(9).setAlpha(0.7).setTint(0xd8ffe8);
+      this.tweens.add({ targets: ghost, x: p.x + dx * 12, alpha: 0, duration: 300, onComplete: () => ghost.destroy() });
+    }
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + Math.random();
       const c = this.physics.add.sprite(p.x + Math.cos(a) * 10, p.y + Math.sin(a) * 10, 'tcell', 0).setDepth(9);
@@ -770,7 +1015,7 @@ export class GameScene extends Phaser.Scene {
         else c.setVelocity(0, 0);
         if (bd <= best.radius + 7 && this.gt >= c.nextHit) {
           c.nextHit = this.gt + 420;
-          best.takeDamage(2.5 * p.damageMultiplier(best.def, best.id), 'ally');
+          best.takeDamage(2.5 * (p.stats.cloneDmg || 1) * p.damageMultiplier(best.def, best.id), 'ally');
         }
       } else if (Phaser.Math.Distance.Between(c.x, c.y, p.x, p.y) > 22) this.physics.moveToObject(c, p, 100);
       else c.setVelocity(0, 0);
@@ -781,8 +1026,11 @@ export class GameScene extends Phaser.Scene {
 
   // Macrófago: onda de TNF-α al activarse (M1)
   cytokinePulse(x, y, radius) {
-    const ring = this.add.circle(x, y, 4).setStrokeStyle(3, 0xffb27a, 0.9).setDepth(11);
-    this.tweens.add({ targets: ring, radius, alpha: 0, duration: 380, onComplete: () => ring.destroy() });
+    ringBurst(this, x, y, 6, Math.round(radius), 0xffb27a, 380, 11);
+    ringBurst(this, x, y, 3, Math.round(radius * 0.6), 0xffe0b0, 260, 11);
+    const flash = this.glowAt(x, y, 0xff9a3c, 11, radius / 18, 0.9, false);
+    this.tweens.add({ targets: flash, alpha: 0, duration: 320, onComplete: () => flash.destroy() });
+    this.burstFx(x, y, 0xffb27a, 12);
     this.floatText(x, y - 18, 'TNF-α', '#ffb27a');
     this.cameras.main.shake(120, 0.004);
     for (const e of this.enemies.getChildren().slice()) {
@@ -799,29 +1047,107 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ------------------------------------------------------------------
-  // NET: trampa extracelular de neutrófilo
-  castNet(x, y, radius, duration) {
-    const g = this.add.graphics().setDepth(7);
-    const pts = [];
-    for (let i = 0; i < 18; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const d = Math.sqrt(Math.random()) * radius;
-      pts.push([x + Math.cos(a) * d, y + Math.sin(a) * d]);
+  // Eosinófilo: bomba de ECP (proteína catiónica). Vuela en arco hasta el
+  // objetivo, estalla y deja un charco corrosivo que daña a los microbios.
+  throwEcp(x, y, ang, range, radius, duration, delay = 0) {
+    const p = this.player;
+    let tx = x + Math.cos(ang) * range;
+    let ty = y + Math.sin(ang) * range;
+    // con un objetivo cerca de la línea de tiro, cae encima de él
+    const tgt = this.targetInCone(new Phaser.Math.Vector2(Math.cos(ang), Math.sin(ang)), 0.35, range + 40);
+    if (tgt) {
+      tx = tgt.x;
+      ty = tgt.y;
     }
-    g.fillStyle(0x9fc7ff, 0.1);
-    g.fillCircle(x, y, radius);
-    g.lineStyle(1, 0xdfe8ff, 0.75);
-    for (let i = 0; i < pts.length; i++) {
-      for (let j = i + 1; j < pts.length; j++) {
-        const d = Phaser.Math.Distance.Between(pts[i][0], pts[i][1], pts[j][0], pts[j][1]);
-        if (d < radius * 0.55) g.lineBetween(pts[i][0], pts[i][1], pts[j][0], pts[j][1]);
+    // que no caiga dentro de un muro
+    for (let k = 0; k < 8 && !this.floor.isFloor(Math.floor(tx / TILE), Math.floor(ty / TILE)); k++) {
+      tx = x + (tx - x) * 0.8;
+      ty = y + (ty - y) * 0.8;
+    }
+    const bomb = this.add.sprite(x, y, 'ecpbomb', 0).setDepth(13);
+    const shadow = this.add.ellipse(x, y + 4, 8, 3, 0x000000, 0.3).setDepth(3);
+    const dur = 420;
+    const t0 = { k: 0 };
+    this.time.delayedCall(delay, () => {
+      this.tweens.add({
+        targets: t0,
+        k: 1,
+        duration: dur,
+        onUpdate: () => {
+          const k = t0.k;
+          const bx = x + (tx - x) * k;
+          const by = y + (ty - y) * k;
+          bomb.setPosition(Math.round(bx), Math.round(by - Math.sin(k * Math.PI) * 26));
+          bomb.setFrame(Math.floor(k * 6) % 2);
+          bomb.setScale(1 + Math.sin(k * Math.PI) * 0.35);
+          shadow.setPosition(Math.round(bx), Math.round(by + 4));
+        },
+        onComplete: () => {
+          bomb.destroy();
+          shadow.destroy();
+          if (this.ending) return;
+          this.ecpBlast(tx, ty, radius, duration);
+        },
+      });
+    });
+    this.floatText(p.x, p.y - 16, 'ECP', '#ff9a50');
+  }
+
+  ecpBlast(x, y, radius, duration) {
+    const p = this.player;
+    this.cameras.main.shake(110, 0.004);
+    this.burstFx(x, y, 0xff8a4a, 14);
+    const R = Math.round(radius);
+    ringBurst(this, x, y, 4, R + 4, 0xffb070, 300, 12);
+    const flash = this.glowAt(x, y, 0xff8a4a, 12, radius / 14, 1, false);
+    this.tweens.add({ targets: flash, alpha: 0, duration: 260, onComplete: () => flash.destroy() });
+    Sfx.mac();
+    for (const e of this.enemies.getChildren().slice()) {
+      if (!e.active || e.dying) continue;
+      if (Phaser.Math.Distance.Between(x, y, e.x, e.y) > radius + e.radius) continue;
+      e.takeDamage(p.stats.damage * 4 * p.damageMultiplier(e.def, e.id), 'splash');
+    }
+    // charco corrosivo propio (no daña a la célula)
+    const img = this.add.image(Math.round(x), Math.round(y), makeHazardTexture(this, `hz_puddle_${R}`, 'puddle', R), 0).setDepth(3).setTint(0xe0602a).setAlpha(0);
+    this.tweens.add({ targets: img, alpha: 0.55, duration: 200 });
+    this.pools = this.pools || [];
+    this.pools.push({ x, y, r: radius, until: this.gt + duration, nextTick: this.gt + 300, img });
+  }
+
+  updatePools() {
+    if (!this.pools || !this.pools.length) return;
+    const p = this.player;
+    for (const o of this.pools) {
+      if (this.gt >= o.until) {
+        o.done = true;
+        this.tweens.add({ targets: o.img, alpha: 0, duration: 300, onComplete: () => o.img.destroy() });
+        continue;
+      }
+      o.img.setFrame(Math.floor(this.gt / 320) % 2);
+      if (this.gt < o.nextTick) continue;
+      o.nextTick += 400;
+      for (const e of this.enemies.getChildren().slice()) {
+        if (!e.active || e.dying) continue;
+        if (Phaser.Math.Distance.Between(o.x, o.y, e.x, e.y) > o.r + e.radius) continue;
+        e.takeDamage(p.stats.damage * 0.7 * p.damageMultiplier(e.def, e.id), 'splash');
       }
     }
-    g.fillStyle(0xc76a9a, 1);
-    for (const [px, py] of pts) g.fillRect(Math.round(px) - 1, Math.round(py) - 1, 2, 2);
-    g.setAlpha(0);
-    this.tweens.add({ targets: g, alpha: 1, duration: 180 });
-    this.nets.push({ x, y, r: radius, until: this.gt + duration, nextTick: this.gt, g });
+    this.pools = this.pools.filter((o) => !o.done);
+  }
+
+  // ------------------------------------------------------------------
+  // NET: trampa extracelular de neutrófilo
+  castNet(x, y, radius, duration) {
+    // NETosis: el neutrófilo "estalla" y despliega su ADN como una red
+    const R = Math.max(12, Math.round(radius));
+    const img = this.add.image(Math.round(x), Math.round(y), makeNetTexture(this, R), 0).setDepth(7).setScale(0.2).setAlpha(0.2);
+    this.tweens.add({ targets: img, scale: 1, alpha: 1, duration: 260, ease: 'Back.easeOut' });
+    ringBurst(this, x, y, 6, R + 4, 0xdfe8ff, 320, 12);
+    const flash = this.glowAt(x, y, 0xdfe8ff, 11, R / 16, 0.9, false);
+    this.tweens.add({ targets: flash, alpha: 0, duration: 300, onComplete: () => flash.destroy() });
+    // hebras de cromatina que salen disparadas
+    this.burstFx(x, y, 0xff9ad0, 10);
+    this.nets.push({ x, y, r: radius, until: this.gt + duration, nextTick: this.gt, img });
     this.floatText(x, y - radius * 0.6, 'NET', '#dfe8ff');
   }
 
@@ -829,19 +1155,23 @@ export class GameScene extends Phaser.Scene {
     for (const n of this.nets) {
       if (this.gt >= n.until) {
         n.done = true;
-        this.tweens.add({ targets: n.g, alpha: 0, duration: 300, onComplete: () => n.g.destroy() });
+        this.tweens.add({ targets: n.img, alpha: 0, scale: 0.92, duration: 300, onComplete: () => n.img.destroy() });
         continue;
       }
+      // titila y, al final, parpadea para avisar que se deshace
+      n.img.setFrame(Math.floor(this.gt / 260) % 2);
+      if (n.until - this.gt < 700) n.img.setAlpha(Math.floor(this.gt / 90) % 2 ? 0.55 : 1);
       const tick = this.gt >= n.nextTick;
       if (tick) n.nextTick += 300;
       for (const e of this.enemies.getChildren()) {
         if (!e.active || e.dying) continue;
         if (Phaser.Math.Distance.Between(n.x, n.y, e.x, e.y) > n.r + e.radius) continue;
+        const st = this.player.stats;
         if (!e.def.boss) {
           e.slowUntil = this.gt + 150;
-          e.slowFactor = 0.25;
+          e.slowFactor = st.netHold ? 0.04 : 0.25;
         }
-        if (tick) e.takeDamage(1.4 * this.player.damageMultiplier(e.def, e.id), 'net');
+        if (tick) e.takeDamage(1.4 * (st.netDmg || 1) * this.player.damageMultiplier(e.def, e.id), 'net');
       }
     }
     this.nets = this.nets.filter((n) => !n.done);
@@ -858,7 +1188,7 @@ export class GameScene extends Phaser.Scene {
     else if (id === 'rabies') e = new RabiesBoss(this, x, y, room);
     else if (id === 'glioblastoma') e = new GlioblastomaBoss(this, x, y, room);
     else e = new Enemy(this, x, y, id, room, opts);
-    if (CODEX_PATHOGENS.includes(id) && Save.discover(id)) {
+    if (CODEX_PATHOGENS.includes(id) && !opts.noDiscover && Save.discover(id)) {
       this.events.emit('discover', id);
       this.tip('discover');
     }
@@ -887,7 +1217,7 @@ export class GameScene extends Phaser.Scene {
     if (r < 0.07) this.dropPickup('glucose', e.x, e.y);
     else if (r < 0.095) this.dropPickup('heal', e.x, e.y);
     // proteínas: moneda de la tienda del ganglio linfático
-    const n = e.def.boss ? 10 : Math.random() < 0.55 ? 1 : 0;
+    const n = e.def.boss ? Math.round(10 * this.sepsis.prot) : Math.random() < 0.55 * this.sepsis.prot ? 1 : 0;
     for (let i = 0; i < n; i++) this.dropPickup('protein', e.x + Phaser.Math.Between(-12, 12), e.y + Phaser.Math.Between(-12, 12));
   }
 
@@ -896,7 +1226,7 @@ export class GameScene extends Phaser.Scene {
     const p = this.player;
     if (p.dead) return;
     const s = p.stats;
-    if (s.killRush) p.rushUntil = this.gt + 2000;
+    if (s.killRush) p.rushUntil = this.gt + 2000 * (s.killRushDur || 1);
     if (s.pyro && !e.def.boss) {
       // onda inflamatoria (IL-1β): un pelín después, para que las cadenas se vean
       const x = e.x;
@@ -904,11 +1234,15 @@ export class GameScene extends Phaser.Scene {
       const dmg = s.damage * 0.8 * s.pyro;
       this.time.delayedCall(70, () => {
         if (this.ending) return;
-        const ring = this.add.image(Math.round(x), Math.round(y), makeHazardTexture(this, 'hz_ring_20', 'ring', 20), 0).setDepth(12).setTint(0xff9a3c).setScale(0.4);
-        this.tweens.add({ targets: ring, scale: 1.1, alpha: 0, duration: 260, onComplete: () => ring.destroy() });
+        const k = s.pyroRadius || 1;
+        ringBurst(this, x, y, 4, Math.round(22 * k), 0xff9a3c, 260, 12);
         for (const o of this.enemies.getChildren().slice()) {
           if (!o.active || o.dying || o === e) continue;
-          if (Phaser.Math.Distance.Between(x, y, o.x, o.y) < 22 + (o.radius || 4)) o.takeDamage(dmg * p.damageMultiplier(o.def, o.id), 'wave');
+          if (Phaser.Math.Distance.Between(x, y, o.x, o.y) >= 22 * k + (o.radius || 4)) continue;
+          const d = dmg * p.damageMultiplier(o.def, o.id);
+          o.takeDamage(d, 'wave');
+          // sinergia Piroptosis: la onda también quema
+          if (s.pyroBurn && o.active && !o.dying) o.ignite(d * 0.6);
         }
       });
     }
@@ -1170,7 +1504,7 @@ export class GameScene extends Phaser.Scene {
     room.waveIndex += 1;
     // presupuesto de la oleada: crece con el piso, con un techo suave a partir de la zona 3
     const fl = this.floorIndex;
-    let budget = 4 + Math.round(Math.min(fl, 5) * 1.5 + Math.max(0, fl - 5) * 0.6) + Math.min(room.depth, 3) + (room.waveIndex - 1);
+    let budget = 4 + Math.round(Math.min(fl, 5) * 1.5 + Math.max(0, fl - 5) * 0.6) + Math.min(room.depth, 3) + (room.waveIndex - 1) + this.sepsis.budget;
     let guard = 0;
     while (budget > 0 && guard++ < 20) {
       const id = this.pickSpecies();
@@ -1262,9 +1596,19 @@ export class GameScene extends Phaser.Scene {
     const r = this.floor.start;
     const cx = (r.cx + 0.5) * TILE;
     const cy = (r.cy + 0.5) * TILE;
-    this.player.body.reset(cx, cy + 3 * TILE);
+    // al cambiar de célula en una cápsula se reinicia la sala y apareces delante de ella
+    const swap = this.run.swapFrom;
+    delete this.run.swapFrom;
+    this.swapped = !!swap;
+    if (swap) this.player.body.reset(swap.x, swap.y - 2.6 * TILE);
+    else this.player.body.reset(cx, cy + 3 * TILE);
     this.spawnVendor(cx - 6 * TILE, cy - TILE, 'stemcell', 'marrow', t('vendorStem'));
     this.spawnVendor(cx + 6 * TILE, cy - TILE, 'dendritic', 'vaccine', t('vendorVax'));
+    // célula de memoria: guarda todo lo aprendido (abre la enciclopedia)
+    this.spawnVendor(cx - 9 * TILE, cy - 4 * TILE, 'memcell', 'codex', t('codex'), { action: () => this.openCodex() });
+    this.setupThermo(cx + 9 * TILE, cy - 4 * TILE);
+    this.setupPods(cx, cy + 5 * TILE);
+    this.setupPractice(cx - 8 * TILE, cy + 2 * TILE);
     // el portal queda a la vista desde donde apareces; su letrero va debajo y aparece
     // cuando se ha ido el título de la sala, para no encimarse con él
     this.spawnPortal(cx, cy - 2 * TILE);
@@ -1274,26 +1618,184 @@ export class GameScene extends Phaser.Scene {
       .setDepth(20)
       .setResolution(3)
       .setAlpha(0);
-    this.tweens.add({ targets: label, alpha: 1, duration: 400, delay: 2900 });
+    this.tweens.add({ targets: label, alpha: 1, duration: 400, delay: swap ? 300 : 2900 });
   }
 
-  spawnVendor(x, y, texture, vendor, label) {
-    const v = this.physics.add.sprite(x, y, texture, 0).setDepth(7).play(`${texture}_idle`);
-    v.body.setCircle(9, v.width / 2 - 9, v.height / 2 - 9);
+  // Termómetro de la fiebre: elige la dificultad Sepsis (se desbloquea al ganar)
+  setupThermo(x, y) {
+    const locked = Save.sepsisMax < 1;
+    const v = this.spawnVendor(x, y, 'thermo', 'sepsis', locked ? t('sepsisLabelLocked') : this.sepsisLabel(), {
+      r: 8,
+      bodyY: 30,
+      labelDy: 24,
+      color: locked ? '#a08890' : '#ff8a9a',
+      action: () => (locked ? this.events.emit('toast', t('sepsisIsLocked')) : this.openShop('sepsis')),
+    });
+    if (locked) v.setTint(0x8a7c84);
+    this.thermo = v;
+  }
+
+  sepsisLabel() {
+    const n = this.run.sepsis || 0;
+    return n ? `${t('sepsis')} ${n}` : `${t('sepsis')}: ${t('sepsisNormal')}`;
+  }
+
+  // Se elige un nivel en el termómetro: cambia la partida que va a empezar
+  setSepsis(n) {
+    this.run.sepsis = n;
+    this.sepsis = sepsisMods(n);
+    const p = this.player;
+    p.stats = buildStats(this.run.cellId, this.run.upgrades, n);
+    p.hp = p.stats.maxHp;
+    this.thermo?.label?.setText(this.sepsisLabel());
+    // el HUD solo se redibuja cuando cambia algo: se fuerza para que muestre el nivel
+    const ui = this.scene.get('UI');
+    if (ui) ui.hudKey = null;
+  }
+
+  // Cápsulas (nichos de la médula) con las demás células: entrar en una te
+  // convierte en esa célula antes de empezar la partida
+  setupPods(cx, y) {
+    const ids = CELL_ORDER.filter((id) => CELLS[id].playable);
+    const gap = 36;
+    const x0 = cx - ((ids.length - 1) * gap) / 2;
+    const style = { fontFamily: '"VT323", monospace', fontSize: '12px', color: '#ffd166', stroke: '#1a0710', strokeThickness: 3 };
+    this.podsLabel = this.add.text(cx, y - 32, t('podsLabel'), style).setOrigin(0.5).setDepth(20).setResolution(3);
+    // nombre de la célula de la cápsula más cercana (y qué falta para desbloquearla)
+    this.podName = this.add
+      .text(0, 0, '', { ...style, color: '#fff0f6', align: 'center', wordWrap: { width: 190 } })
+      .setOrigin(0.5, 1)
+      .setDepth(20)
+      .setResolution(3)
+      .setVisible(false);
+    this.pods = [];
+    ids.forEach((id, i) => {
+      const x = Math.round(x0 + i * gap);
+      const c = CELLS[id];
+      const you = id === this.run.cellId;
+      const open = isUnlocked(id);
+      if (you) this.glowAt(x, y - 4, 0xffd166, 5.9, 0.6, 0.5);
+      this.add.image(x, y, 'pod').setDepth(6);
+      if (!you) {
+        const spr = this.add.sprite(x, y - 4, c.texture, 0).setDepth(6.1);
+        if (open) spr.play(`${c.texture}_idle`);
+        else spr.setTintFill(0x2a0e18).setAlpha(0.85);
+      }
+      this.add.sprite(x, y, 'pod_front', 0).setDepth(6.2).play({ key: 'pod_bubbles', startFrame: i % 4 });
+      if (!open) this.add.image(x + 6, y + 5, 'lock_icon').setDepth(6.3);
+      const z = this.add.zone(x, y + 10, 18, 14);
+      this.physics.add.existing(z, true);
+      const pod = { id, x, y, you, open, z, blocked: false };
+      this.physics.add.overlap(this.player, z, () => {
+        if (pod.blocked || this.ending) return;
+        pod.blocked = true;
+        // la cápsula propia y las bloqueadas solo muestran su letrero (updatePods)
+        if (!you && !open) Sfx.ui();
+        else if (!you) this.swapCell(id, x, y);
+      });
+      this.pods.push(pod);
+    });
+  }
+
+  updatePods() {
+    if (!this.pods) return;
+    const p = this.player;
+    let near = null;
+    for (const pod of this.pods) {
+      const d = Phaser.Math.Distance.Between(pod.x, pod.y + 6, p.x, p.y);
+      if (pod.blocked && d > 34) pod.blocked = false;
+      if (d < 40 && (!near || d < near.d)) near = { pod, d };
+    }
+    if (near) {
+      const pod = near.pod;
+      const c = CELLS[pod.id];
+      this.podName.setText(pod.you ? t('podYou') : pod.open ? L(c.name) : `${L(c.name)} (${t('podLocked')})\n${L(c.unlock.text)}`);
+      this.podName.setColor(pod.open ? '#fff0f6' : '#e0a0a8');
+      // que no se salga de la sala por los lados
+      const half = this.podName.width / 2;
+      const r = this.floor.start;
+      const x = Phaser.Math.Clamp(pod.x, (r.x + 1) * TILE + half, (r.x + r.w - 1) * TILE - half);
+      this.podName.setPosition(x, pod.y - 20).setVisible(true);
+    } else this.podName.setVisible(false);
+    this.podsLabel.setVisible(!near);
+  }
+
+  swapCell(id, x, y) {
+    if (this.ending) return;
+    this.ending = true;
+    const p = this.player;
+    Sfx.synergy();
+    this.burstFx(p.x, p.y, CELLS[id].podColor || 0xffd166, 18);
+    ringBurst(this, x, y - 4, 4, 22, 0xffd166, 320, 12);
+    // partida nueva con la otra célula; se conservan el tutorial, los consejos ya vistos y la dificultad
+    const run = newRun(id, this.run.tutorial);
+    run.tips = this.run.tips;
+    run.tutGuided = this.run.tutGuided;
+    run.sepsis = this.run.sepsis || 0;
+    run.swapFrom = { x, y };
+    this.cameras.main.fadeOut(220, 18, 6, 12);
+    this.cameras.main.once('camerafadeoutcomplete', () => this.scene.restart({ run }));
+  }
+
+  // Diana de práctica: una bacteria que no muere para probar el daño de cada
+  // célula y sus mejoras (muestra el daño por segundo)
+  setupPractice(x, y) {
+    for (const [r, a] of [[15, 0.45], [10, 0.55], [5, 0.65]]) this.add.image(x, y + 1, makePixelRing(this, r)).setTint(0xd8606e).setAlpha(a).setDepth(0.9);
+    const d = this.spawnEnemy('saureus', x, y, this.floor.start, { dummy: true, noReward: true, noDiscover: true });
+    d.practice = true;
+    d.homeX = x;
+    d.homeY = y;
+    this.dpsLog = [];
+    this.nextDps = 0;
+    const style = { fontFamily: '"VT323", monospace', fontSize: '12px', color: '#ffd166', stroke: '#1a0710', strokeThickness: 3 };
+    this.add.text(x, y - 20, t('practice'), style).setOrigin(0.5).setDepth(20).setResolution(3);
+    this.dpsText = this.add.text(x, y + 19, '', { ...style, color: '#8ee08e' }).setOrigin(0.5).setDepth(20).setResolution(3);
+  }
+
+  updatePractice() {
+    if (!this.dpsText || this.gt < this.nextDps) return;
+    this.nextDps = this.gt + 250;
+    const win = 3000;
+    this.dpsLog = this.dpsLog.filter(([at]) => this.gt - at < win);
+    if (!this.dpsLog.length) {
+      this.dpsText.setText('');
+      return;
+    }
+    // ventana de 3 s (o desde el primer golpe, si fue hace menos); ×10 como los números de daño
+    const span = Math.max(1000, Math.min(win, this.gt - this.dpsLog[0][0] + 250));
+    const sum = this.dpsLog.reduce((a, [, d]) => a + d, 0);
+    this.dpsText.setText(`${t('dps')}: ${Math.round((sum * 10 * 1000) / span)}`);
+  }
+
+  openCodex() {
+    if (this.ending || !this.scene.isActive('Game')) return;
+    this.mouseFire = false;
+    Controls.reset();
+    this.scene.pause();
+    this.scene.launch('Codex', { from: 'Game' });
+  }
+
+  spawnVendor(x, y, texture, vendor, label, opts = {}) {
+    const v = this.physics.add.sprite(x, y, texture, 0).setDepth(7);
+    if (this.anims.exists(`${texture}_idle`)) v.play(`${texture}_idle`);
+    const r = opts.r ?? 9;
+    v.body.setCircle(r, v.width / 2 - r, (opts.bodyY ?? v.height / 2) - r);
     v.body.setImmovable(true);
     v.vendor = vendor;
-    this.add
-      .text(x, y - 20, label, { fontFamily: '"VT323", monospace', fontSize: '12px', color: '#ffd166', stroke: '#1a0710', strokeThickness: 3 })
+    v.label = this.add
+      .text(x, y - (opts.labelDy ?? 20), label, { fontFamily: '"VT323", monospace', fontSize: '12px', color: opts.color || '#ffd166', stroke: '#1a0710', strokeThickness: 3 })
       .setOrigin(0.5)
       .setDepth(20)
       .setResolution(3);
     this.physics.add.overlap(this.player, v, () => {
       if (v.blocked || this.ending) return;
       v.blocked = true; // no se reabre hasta que te alejes
-      this.openShop(vendor);
+      if (opts.action) opts.action(v);
+      else this.openShop(vendor);
     });
     this.vendors = this.vendors || [];
     this.vendors.push(v);
+    return v;
   }
 
   updateVendors() {
@@ -1333,7 +1835,7 @@ export class GameScene extends Phaser.Scene {
   // moléculas que el jugador aún no tiene y que sirven para su tipo de arma
   moleculePool() {
     const type = this.player.cell.weapon.type;
-    return UPGRADE_IDS.filter((id) => !this.run.upgrades.includes(id) && (!UPGRADES[id].only || UPGRADES[id].only === type));
+    return UPGRADE_IDS.filter((id) => !this.run.upgrades.includes(id) && upgradeFits(id, this.run.cellId, type));
   }
 
   hasHelper(id) {
@@ -1419,8 +1921,7 @@ export class GameScene extends Phaser.Scene {
             e.slowUntil = this.gt + 2000;
             e.slowFactor = 0.5;
           }
-          const ring = this.add.circle(p.x, p.y, 6).setStrokeStyle(2, 0xc48ad6, 0.9).setDepth(11);
-          this.tweens.add({ targets: ring, radius: 80, alpha: 0, duration: 450, onComplete: () => ring.destroy() });
+          ringBurst(this, p.x, p.y, 6, 80, 0xc48ad6, 450, 11);
           this.floatText(o.x, o.y - 10, this.lang === 'es' ? 'Histamina' : 'Histamine', '#e8b0ff');
         }
       }
@@ -1433,7 +1934,8 @@ export class GameScene extends Phaser.Scene {
     portal.body.setCircle(8, 4, 4);
     portal.body.setImmovable(true);
     this.glowAt(x, y, 0x4aa3b8, 2.5, 1, 0.9);
-    this.floatText(x, y - 22, t('portal'), '#8ee0e0', 4000);
+    // en la médula ósea ya tiene su letrero fijo ("Entrar a la infección")
+    if (!this.isHub) this.floatText(x, y - 22, t('portal'), '#8ee0e0', 4000);
     let used = false;
     this.physics.add.overlap(this.player, portal, () => {
       if (used || this.ending) return;
@@ -1546,20 +2048,61 @@ export class GameScene extends Phaser.Scene {
     it.destroy();
   }
 
+  // Sorteo de mejoras con rareza: comunes (6), raras (3) y épicas (1,4). La
+  // épica propia de la célula pesa el doble y las que completan una sinergia,
+  // un 60% más, para que los combos se descubran jugando.
+  rollUpgrades(n) {
+    const taken = this.run.upgrades;
+    const cellId = this.run.cellId;
+    const type = this.player.cell.weapon.type;
+    const fits = (id) => upgradeFits(id, cellId, type);
+    let pool = UPGRADE_IDS.filter((id) => !taken.includes(id) && fits(id));
+    if (pool.length < n) pool = UPGRADE_IDS.filter(fits);
+    const weight = (id) => {
+      const u = UPGRADES[id];
+      let w = RARITY_WEIGHT[u.rarity || 'common'];
+      if (u.cell) w *= 2;
+      if (synergyCompletedBy(id, taken)) w *= 1.6;
+      return w;
+    };
+    const out = [];
+    while (out.length < n && pool.length) {
+      const total = pool.reduce((a, id) => a + weight(id), 0);
+      let r = Math.random() * total;
+      let pick = pool[pool.length - 1];
+      for (const id of pool) {
+        r -= weight(id);
+        if (r <= 0) {
+          pick = id;
+          break;
+        }
+      }
+      out.push(pick);
+      pool = pool.filter((id) => id !== pick);
+    }
+    return out;
+  }
+
+  announceSynergy(sid) {
+    if (this.ending) return;
+    const syn = SYNERGIES[sid];
+    this.events.emit('banner', `★ ${t('synergy')} ★`, `${L(syn.name)}: ${L(syn.effect)}`, 2600);
+    Sfx.synergy();
+    const p = this.player;
+    this.burstFx(p.x, p.y, 0xffd166, 16);
+    Save.discover(`syn_${sid}`);
+  }
+
   offerUpgrades() {
     if (this.ending) return;
-    const taken = new Set(this.run.upgrades);
-    const weaponType = this.player.cell.weapon.type;
-    const fits = (id) => !UPGRADES[id].only || UPGRADES[id].only === weaponType;
-    let pool = UPGRADE_IDS.filter((id) => !taken.has(id) && fits(id));
-    if (pool.length < 3) pool = UPGRADE_IDS.filter(fits);
-    Phaser.Utils.Array.Shuffle(pool);
-    const options = pool.slice(0, 3);
+    const options = this.rollUpgrades(3);
     for (const id of options) Save.discover(`up_${id}`);
     this.mouseFire = false;
     this.scene.pause();
     this.scene.launch('Choice', {
       options,
+      taken: this.run.upgrades.slice(),
+      cellId: this.run.cellId,
       onPick: (id) => {
         this.player.addUpgrade(id);
         this.scene.resume('Game');
@@ -1589,6 +2132,7 @@ export class GameScene extends Phaser.Scene {
       tut.dummy = this.spawnEnemy('saureus', (s.cx + 3.5) * TILE, (s.cy + 0.5) * TILE, s, { dummy: true, noReward: true });
     }
     if (step.id === 'skill') tut.skillAt = this.player.skillReadyAt;
+    if (step.id === 'dodge') tut.dodged = false;
     Sfx.ui();
     this.events.emit('tutorial', text, n, TUT_STEPS.length, !!step.info);
   }
@@ -1610,6 +2154,7 @@ export class GameScene extends Phaser.Scene {
     else if (id === 'marrow' && tut.shopOpened) this.setTutStep(tut.step + 1);
     else if (id === 'attack' && tut.dummy && !tut.dummy.active) this.setTutStep(tut.step + 1);
     else if (id === 'skill' && p.skillReadyAt !== tut.skillAt) this.setTutStep(tut.step + 1);
+    else if (id === 'dodge' && tut.dodged) this.setTutStep(tut.step + 1);
     else if (id === 'rooms' && this.currentRoom !== this.floor.start) this.finishTutorial(false);
     // 'portal' termina al cruzar el portal: el tutorial sigue en el primer piso
   }
@@ -1743,15 +2288,17 @@ export class GameScene extends Phaser.Scene {
     });
     Save.addKills(this.run.kills);
     for (const s of summary) s.after = memoryTier(s.id);
-    const record = Save.endRun(won, won ? TOTAL_FLOORS : this.run.floor, this.run.elapsed);
+    const sepsis = this.run.sepsis || 0;
+    const record = Save.endRun(won, won ? TOTAL_FLOORS : this.run.floor, this.run.elapsed, sepsis);
     const unlocked = lockedBefore.filter((id) => isUnlocked(id));
     // citocinas para la médula ósea: también se ganan al perder
     const totalKills = Object.values(this.run.kills).reduce((a, b) => a + b, 0);
     const bossKills = BOSS_IDS.reduce((a, id) => a + (this.run.kills[id] || 0), 0);
     const floorsDone = won ? TOTAL_FLOORS : Math.max(0, this.run.floor);
-    const citos = totalKills + 14 * floorsDone + 40 * bossKills;
+    // la dificultad Sepsis da +15% de citocinas por nivel
+    const citos = Math.round((totalKills + 14 * floorsDone + 40 * bossKills) * (1 + sepsisReward(sepsis)));
     Save.addCitos(citos);
-    const data = { won, time: this.run.elapsed, kills: summary, floor: this.run.floor, upgrades: this.run.upgrades.slice(), unlocked, citos, record, cellId: this.run.cellId, killedBy: won ? null : this.player.lastHitBy || null };
+    const data = { won, time: this.run.elapsed, kills: summary, floor: this.run.floor, upgrades: this.run.upgrades.slice(), unlocked, citos, record, sepsis, cellId: this.run.cellId, killedBy: won ? null : this.player.lastHitBy || null };
     this.cameras.main.fadeOut(500, 18, 6, 12);
     this.cameras.main.once('camerafadeoutcomplete', () => {
       this.scene.stop('UI');
@@ -1777,6 +2324,11 @@ export class GameScene extends Phaser.Scene {
       if (!node && r.w >= 12 && r.h >= 10) {
         const nBig = r.type === 'boss' || this.isHub ? 1 : B(1, 2);
         const spots = [];
+        // en la médula ósea va en la esquina libre (las demás tienen cápsulas, diana y vendedores)
+        if (this.isHub) {
+          spots.push([r.cx + 8, r.cy + 2]);
+          this.add.image((r.cx + 8.5) * TILE, (r.cy + 2.5) * TILE, 'decor_big', bigBase + B(0, 1)).setDepth(0.8).setFlipX(Math.random() < 0.5);
+        }
         for (let tries = 0; spots.length < nBig && tries < 12; tries++) {
           const tx = B(r.x + 3, r.x + r.w - 4);
           const ty = B(r.y + 3, r.y + r.h - 4);
@@ -1905,8 +2457,7 @@ export class GameScene extends Phaser.Scene {
     const flash = this.glowAt(x, y, color, 12, count > 16 ? 1 : 0.5, 1, false);
     this.tweens.add({ targets: flash, alpha: 0, duration: 220, onComplete: () => flash.destroy() });
     // anillo de lisis (la membrana se rompe)
-    const ring = this.add.circle(x, y, 3).setStrokeStyle(1, color, 0.9).setDepth(12);
-    this.tweens.add({ targets: ring, radius: 8 + count * 0.4, alpha: 0, duration: 260, onComplete: () => ring.destroy() });
+    ringBurst(this, x, y, 3, Math.round(8 + count * 0.4), color, 260, 12, false);
     const em = this.add.particles(x, y, 'pixel', {
       speed: { min: 30, max: 110 },
       lifespan: { min: 250, max: 550 },

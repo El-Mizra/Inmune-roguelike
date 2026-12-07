@@ -79,7 +79,15 @@ export class CellSelectScene extends Phaser.Scene {
     body(this, px + 16, py + 10, `${L(c.name)}  ·  ${branch}`, 26, COLORS.gold);
     const wrap = { wordWrap: { width: pw - 32 } };
     const locked = c.playable && !isUnlocked(this.selected);
-    const bottom = py + ph - (locked ? 40 : 10);
+    // requisito de desbloqueo abajo; se mide primero para que lo demás quepa encima
+    let reqTop = py + ph - 10;
+    if (locked) {
+      const pr = unlockProgress(this.selected);
+      const req = body(this, px + 16, 0, `${t('unlockReq')}: ${L(c.unlock.text)}${pr && pr[1] > 1 ? ` (${pr[0]}/${pr[1]})` : ''}`, 21, COLORS.gold, wrap);
+      req.y = py + ph - 8 - req.height;
+      reqTop = req.y - 4;
+    }
+    const bottom = reqTop;
     const facts = c.playable ? L(c.facts) : [];
     const fact = facts[Math.floor(Math.random() * facts.length)];
     // los textos se encogen hasta caber en la ficha (p. ej. linfocito B en móvil)
@@ -108,10 +116,6 @@ export class CellSelectScene extends Phaser.Scene {
         break;
       }
       made.forEach((o) => o.destroy());
-    }
-    if (c.playable && !isUnlocked(this.selected)) {
-      const pr = unlockProgress(this.selected);
-      body(this, px + 16, py + ph - 34, `${t('unlockReq')}: ${L(c.unlock.text)}${pr && pr[1] > 1 ? ` (${pr[0]}/${pr[1]})` : ''}`, 22, COLORS.gold, wrap);
     }
 
     button(this, W / 2 - 230, H - 36, 200, 44, t('back'), () => this.scene.start('Menu'), { size: 11 });

@@ -226,7 +226,8 @@ export function generateFloor(seed, floorIndex) {
 // Médula ósea: una sola sala tranquila donde empieza cada partida.
 export function generateHub() {
   const R = rng(99);
-  const w = 21;
+  // un poco más ancha que una sala normal: vendedores, cápsulas, diana y termómetro
+  const w = 23;
   const h = 15;
   const width = w + 6;
   const height = h + 6;

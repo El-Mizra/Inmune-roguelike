@@ -47,6 +47,11 @@ export class ResultScene extends Phaser.Scene {
       const tg = panel(this, tag.x - tag.width - 10, py - 14, tag.width + 20, 28, { border: COLORS.accent, alpha: 1 }).setDepth(1);
       this.tweens.add({ targets: [tag, tg], alpha: { from: 0.6, to: 1 }, duration: 600, yoyo: true, repeat: -1 });
     }
+    // dificultad Sepsis de la partida: etiqueta roja sobre el borde izquierdo
+    if (d.sepsis) {
+      const tag = body(this, px + 32, py, `${t('sepsis')} ${d.sepsis}`, 22, COLORS.red).setOrigin(0, 0.5).setDepth(2);
+      panel(this, tag.x - 10, py - 14, tag.width + 20, 28, { border: 0xd04050, alpha: 1 }).setDepth(1);
+    }
     const total = d.kills.reduce((a, k) => a + k.n, 0);
     body(this, px + 20, py + 12, `${t('time')}: ${fmtTime(d.time)}    ${t('kills')}: ${total}    ${t('floor')}: ${floorLabel(Math.min(d.floor, TOTAL_FLOORS - 1))}    +${d.citos || 0} ${t('citos')}`, 22, COLORS.text);
 
@@ -80,9 +85,11 @@ export class ResultScene extends Phaser.Scene {
 
     // memoria inmunológica (columna izquierda) y células desbloqueadas (derecha)
     const unlocked = d.unlocked || [];
+    const sepsisNew = rec.sepsisUnlocked || 0;
+    const right = unlocked.length || sepsisNew;
     const gains = d.kills.filter((k) => k.after > k.before);
     const top = listTop + Math.ceil(Math.min(list.length, counts.size ? 6 : 8) / 2) * 34 + 10;
-    const memW = unlocked.length ? colW - 10 : pw - 40;
+    const memW = right ? colW - 10 : pw - 40;
     let y = top;
     body(this, px + 20, y, `${t('memoryGain')}:`, 22, COLORS.green);
     y += 28;
@@ -98,7 +105,8 @@ export class ResultScene extends Phaser.Scene {
     if (facts && facts.length) {
       const fact = body(this, px + 20, 0, `${t('realFact')}: ${facts[Math.floor(Math.random() * facts.length)]}`, 21, COLORS.blue, { wordWrap: { width: pw - 40 } });
       const fy = Math.max(y + 8, py + ph - 12 - fact.height);
-      if (fy + fact.height <= py + ph - 8 && !(unlocked.length && fy < top + 30 + unlocked.length * 28)) fact.setY(fy);
+      const rightBottom = top + (unlocked.length ? 30 + unlocked.length * 28 : 0) + (sepsisNew ? 56 : 0);
+      if (fy + fact.height <= py + ph - 8 && !(right && fy < rightBottom)) fact.setY(fy);
       else fact.destroy();
     }
 
@@ -116,6 +124,14 @@ export class ResultScene extends Phaser.Scene {
         uy += 28;
       });
     }
+    // ganar desbloquea el siguiente nivel de Sepsis (se elige en la médula ósea)
+    if (sepsisNew) {
+      const ux = px + 20 + colW;
+      let uy = top + (unlocked.length ? 30 + unlocked.length * 28 + 8 : 0);
+      const head = body(this, ux, uy, `★ ${t('sepsisUnlocked').replace('{n}', sepsisNew)}`, 22, COLORS.red, { wordWrap: { width: colW - 10 } });
+      uy += head.height + 2;
+      body(this, ux, uy, t('sepsisWhere'), 20, COLORS.textDim, { wordWrap: { width: colW - 10 } });
+    }
 
     const canShare = typeof navigator !== 'undefined' && (navigator.share || navigator.clipboard);
     const bw = canShare ? 210 : 240;
@@ -127,7 +143,7 @@ export class ResultScene extends Phaser.Scene {
 
   // Compartir el resultado (WhatsApp, historias...) o copiarlo si no se puede
   share(d) {
-    const cell = CELLS[d.cellId] ? L(CELLS[d.cellId].name) : '';
+    const cell = (CELLS[d.cellId] ? L(CELLS[d.cellId].name) : '') + (d.sepsis ? ` (Sepsis ${d.sepsis})` : '');
     const fl = floorLabel(Math.min(d.floor, TOTAL_FLOORS - 1));
     const killer = d.killedBy && ENEMIES[d.killedBy];
     const es = lang() === 'es';

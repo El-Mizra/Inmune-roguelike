@@ -20,9 +20,13 @@ export const COLORS = {
   red: '#ff6b6b',
 };
 
+// Título en la fuente pixelada, con contorno y sombra dura (sin desenfoque)
+// que le dan relieve, como el logo.
 export function title(scene, x, y, text, size = 16, color = COLORS.text) {
+  const d = Math.max(2, Math.round(size / 6));
   return scene.add
-    .text(x, y, text, { fontFamily: FONT_TITLE, fontSize: `${size}px`, color, align: 'center' })
+    .text(x, y, text, { fontFamily: FONT_TITLE, fontSize: `${size}px`, color, align: 'center', stroke: '#12060c', strokeThickness: Math.max(3, Math.round(size / 4)) })
+    .setShadow(0, d, '#4a1424', 0, true, true)
     .setOrigin(0.5)
     .setResolution(1);
 }
@@ -78,6 +82,15 @@ export function drawPanel(g, x, y, w, h, { fill = COLORS.panel, border = COLORS.
     g.fillRect(x + 4, y + h - 4, w - 8, 1);
     g.fillRect(x + w - 4, y + 4, 1, h - 8);
   }
+  // remaches en las esquinas de los paneles grandes
+  if (w > 90 && h > 60) {
+    for (const [rx, ry] of [[x + 6, y + 6], [x + w - 8, y + 6], [x + 6, y + h - 8], [x + w - 8, y + h - 8]]) {
+      g.fillStyle(mix(border, 0xffffff, 0.35), alpha);
+      g.fillRect(rx, ry, 2, 2);
+      g.fillStyle(dark, alpha);
+      g.fillRect(rx + 1, ry + 1, 1, 1);
+    }
+  }
 }
 
 // Botón pixel-art. Devuelve un Container con .setLabel() y .setEnabled().
@@ -106,6 +119,15 @@ export function button(scene, x, y, w, h, label, onClick, opts = {}) {
     g.fillStyle(0x1a0710, 1).fillRect(-w / 2 + 2, h / 2 - 2, w - 4, 2);
     g.fillStyle(mix(border, 0x1a0710, 0.55), 1).fillRect(-w / 2 + 3, h / 2 - 3, w - 6, 2 - down);
     drawPanel(g, -w / 2, -h / 2 + down, w, h - 2, { fill, border, alpha: 1 });
+    // flechas de pixel a los lados del botón señalado
+    if (enabled && hover && w >= 120) {
+      const ay = Math.round(down - 1);
+      g.fillStyle(COLORS.accent, 1);
+      for (let i = 0; i < 4; i++) {
+        g.fillRect(-w / 2 - 12 + i * 2, ay - 4 + i, 2, 8 - i * 2);
+        g.fillRect(w / 2 + 10 - i * 2, ay - 4 + i, 2, 8 - i * 2);
+      }
+    }
     txt.setY(down - 1);
     txt.setColor(!enabled ? COLORS.textDim : selected ? COLORS.gold : opts.color || COLORS.text);
   };

@@ -32,6 +32,8 @@ function defaults() {
     wins: 0,
     // récords: piso más lejano (TOTAL_FLOORS = partida ganada) y victoria más rápida
     best: { floor: -1, winTime: 0 },
+    // dificultad Sepsis: nivel más alto desbloqueado (0 = solo normal)
+    sepsisMax: 0,
   };
 }
 
@@ -64,6 +66,8 @@ function load() {
       parsed.settings.sfx = false;
     }
     if (parsed.settings) delete parsed.settings.sound;
+    // quien ya ganó antes de existir la dificultad Sepsis la tiene desbloqueada
+    if (parsed.sepsisMax == null && (parsed.wins || 0) > 0) parsed.sepsisMax = 1;
     return {
       ...base,
       ...parsed,
@@ -173,16 +177,25 @@ export const Save = {
     return s == null ? !data.tutorialDone : !!s;
   },
   // progress: piso alcanzado (o el total si ganó). Devuelve si es un récord nuevo.
-  endRun(won, progress = -1, time = 0) {
+  endRun(won, progress = -1, time = 0, sepsis = 0) {
     data.runs += 1;
     if (won) data.wins += 1;
+    // ganar en Sepsis N desbloquea el nivel N+1 (hasta 10)
+    let sepsisUnlocked = 0;
+    if (won && sepsis + 1 > (data.sepsisMax || 0) && sepsis < 10) {
+      data.sepsisMax = sepsis + 1;
+      sepsisUnlocked = data.sepsisMax;
+    }
     const b = (data.best ||= { floor: -1, winTime: 0 });
     const newFloor = progress > b.floor;
     if (newFloor) b.floor = progress;
     const newTime = won && (!b.winTime || time < b.winTime);
     if (newTime) b.winTime = time;
     save();
-    return { newFloor, newTime };
+    return { newFloor, newTime, sepsisUnlocked };
+  },
+  get sepsisMax() {
+    return data.sepsisMax || 0;
   },
   get best() {
     return data.best || { floor: -1, winTime: 0 };

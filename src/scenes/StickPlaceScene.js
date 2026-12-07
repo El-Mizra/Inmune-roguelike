@@ -20,7 +20,9 @@ export class StickPlaceScene extends Phaser.Scene {
     restartOnResize(this, { from: this.from });
     this.add.rectangle(0, 0, W, H, COLORS.bg, 1).setOrigin(0);
     const k = Save.settings.stickSize === 'large' ? 1.4 : 1;
-    this.R = 50 * k;
+    // mismas medidas y dibujos que en la partida (controles en pixel art ×3 o ×4)
+    const sc = k > 1 ? 4 : 3;
+    this.R = 17 * sc;
     const s = Save.settings;
     this.pos = s.stickX != null ? { x: s.stickX * W, y: s.stickY * H } : { x: 70 + this.R, y: H - 60 - this.R };
     this.clamp();
@@ -29,14 +31,17 @@ export class StickPlaceScene extends Phaser.Scene {
     body(this, W / 2, 50, t('stickPlaceHelp'), 22, COLORS.textDim).setOrigin(0.5, 0);
 
     // botones de ataque y habilidad de referencia (no se mueven)
-    const g0 = this.add.graphics();
-    const ar = 52 * k;
-    const sr = 34 * k;
-    g0.lineStyle(2, 0xff8fb0, 0.4);
-    g0.strokeCircle(W - 52 - ar, H - 52 - ar, ar);
-    g0.lineStyle(2, 0x9fc7ff, 0.4);
-    g0.strokeCircle(W - 52 - ar * 2 - sr - 16, H - 28 - sr, sr);
+    const ar = 18 * sc;
+    const sr = 12 * sc;
+    const dr = 10 * sc;
+    const skx = W - 52 - ar * 2 - sr - 16;
+    const sky = H - 28 - sr;
+    this.add.image(W - 52 - ar, H - 52 - ar, 'ui_btn_attack', 0).setScale(sc).setAlpha(0.5);
+    this.add.image(skx, sky, 'ui_btn_skill', 0).setScale(sc).setAlpha(0.5);
+    this.add.image(skx + 4 * k, sky - sr - 16 - dr, 'ui_btn_dodge', 0).setScale(sc).setAlpha(0.5);
     this.g = this.add.graphics();
+    this.stick = this.add.image(0, 0, 'ui_stick', 1).setScale(sc);
+    this.knob = this.add.image(0, 0, 'ui_knob', 0).setScale(sc);
     this.draw();
 
     this.input.on('pointerdown', (p) => this.moveTo(p));
@@ -76,12 +81,11 @@ export class StickPlaceScene extends Phaser.Scene {
   draw() {
     const g = this.g;
     g.clear();
-    g.fillStyle(0xffffff, 0.12);
-    g.fillCircle(this.pos.x, this.pos.y, this.R);
+    // marco dorado de "seleccionado" alrededor del joystick
     g.lineStyle(3, 0xffd166, 0.9);
-    g.strokeCircle(this.pos.x, this.pos.y, this.R);
-    g.fillStyle(0xf4d8e0, 0.6);
-    g.fillCircle(this.pos.x, this.pos.y, this.R * 0.44);
+    g.strokeRect(Math.round(this.pos.x - this.R - 6), Math.round(this.pos.y - this.R - 6), this.R * 2 + 12, this.R * 2 + 12);
+    this.stick.setPosition(Math.round(this.pos.x), Math.round(this.pos.y));
+    this.knob.setPosition(Math.round(this.pos.x), Math.round(this.pos.y));
   }
 
   back() {

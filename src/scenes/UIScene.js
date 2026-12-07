@@ -6,6 +6,7 @@ import { ENEMIES } from '../data/enemies.js';
 import { floorLabel, BOSS_IDS } from '../data/zones.js';
 import { FONT_TITLE, FONT_BODY, COLORS, drawPanel } from '../systems/ui.js';
 import { Sfx } from '../systems/sfx.js';
+import { makePixelRing } from '../gfx/skillfx.js';
 
 // HUD + controles táctiles. Corre en paralelo a la escena de juego.
 // ficha de "nuevo patógeno": ancho del texto y lado del recuadro del icono
@@ -33,6 +34,20 @@ export class UIScene extends Phaser.Scene {
     // flechas en el borde hacia los enemigos que quedan fuera de la cámara
     this.offG = this.add.graphics().setDepth(-1);
     this.tg = this.add.graphics();
+    // controles táctiles en pixel art (ver gfx/hud.js); el Graphics `tg` queda
+    // para la recarga en puntos y la guía de apuntado
+    const img = (key) => this.add.image(0, 0, key, 0).setVisible(false);
+    this.ctl = {
+      stick: img('ui_stick'),
+      knob: img('ui_knob'),
+      atk: img('ui_btn_attack'),
+      atkIcon: img('sk_claw'),
+      skill: img('ui_btn_skill'),
+      skillIcon: img('sk_net'),
+      dodge: img('ui_btn_dodge'),
+      dodgeIcon: img('sk_dodge'),
+    };
+    this.tg.setDepth(1);
     this.icons = [
       this.add.image(0, 0, 'icon_heart').setScale(2).setOrigin(0),
       this.add.image(0, 0, 'icon_armor').setScale(2).setOrigin(0),
@@ -49,10 +64,13 @@ export class UIScene extends Phaser.Scene {
     this.protText = this.add.text(42, 71, '', { ...num, color: '#a8e08a' });
     this.floorText = this.add.text(0, 0, '', { ...num, color: COLORS.textDim, stroke: '#12060c', strokeThickness: 4 }).setOrigin(1, 0);
     this.skillText = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '24px', color: COLORS.text });
+    this.dodgeText = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '22px', color: COLORS.textDim });
     this.bossName = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '22px', color: '#ffd0d0' }).setOrigin(0.5, 1);
     this.bannerTitle = this.add.text(0, 0, '', { fontFamily: FONT_TITLE, fontSize: '16px', color: COLORS.gold, align: 'center', stroke: '#12060c', strokeThickness: 6 }).setOrigin(0.5).setAlpha(0).setDepth(5);
-    this.bannerSub = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '26px', color: COLORS.text, align: 'center', stroke: '#12060c', strokeThickness: 5 }).setOrigin(0.5).setAlpha(0).setDepth(5);
-    this.toast = this.add.text(0, 0, '', { fontFamily: FONT_TITLE, fontSize: '12px', color: COLORS.green, stroke: '#12060c', strokeThickness: 4 }).setOrigin(0.5).setAlpha(0);
+    this.bannerSub = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '26px', color: COLORS.text, align: 'center', stroke: '#12060c', strokeThickness: 5 }).setOrigin(0.5, 0).setAlpha(0).setDepth(5);
+    // franja oscura detrás del letrero: se lee aunque pase sobre una ficha o un jefe
+    this.bannerBand = this.add.graphics().setAlpha(0).setDepth(4.9);
+    this.toast = this.add.text(0, 0, '', { fontFamily: FONT_TITLE, fontSize: '12px', color: COLORS.green, align: 'center', lineSpacing: 6, stroke: '#12060c', strokeThickness: 4 }).setOrigin(0.5).setAlpha(0);
     this.hint = this.add.text(0, 0, '', { fontFamily: FONT_BODY, fontSize: '22px', color: COLORS.textDim, align: 'center', stroke: '#12060c', strokeThickness: 4 }).setOrigin(0.5, 1).setAlpha(0);
 
     // ficha de "nuevo patógeno"
@@ -165,10 +183,13 @@ export class UIScene extends Phaser.Scene {
     this.miniKey = null;
     this.floorText.setPosition(W - 14, 114);
     this.skillText.setPosition(16, H - 44);
+    this.dodgeText.setPosition(16, H - 70);
     this.bossName.setPosition(W / 2, H - 46);
     this.bannerTitle.setPosition(W / 2, H * 0.24);
-    this.bannerSub.setPosition(W / 2, H * 0.24 + 32);
+    this.bannerSub.setPosition(W / 2, H * 0.24 + 18);
+    this.bannerSub.setWordWrapWidth(Math.min(W - 60, 760));
     this.toast.setPosition(W / 2, H * 0.36);
+    this.toast.setWordWrapWidth(Math.min(W - 40, 720));
     this.hint.setPosition(W / 2, H - 70);
     this.disc.setPosition(14, 106);
     this.pauseZone.setPosition(W - 154 - 50, 10);
@@ -177,8 +198,11 @@ export class UIScene extends Phaser.Scene {
     const k = Save.settings.stickSize === 'large' ? 1.4 : 1;
     this.stickSize = Save.settings.stickSize;
     this.stickPosKey = `${Save.settings.stickX},${Save.settings.stickY}`;
-    this.stickR = 50 * k;
-    this.knobR = 22 * k;
+    // escala entera de los controles en pixel art: ×3 normal, ×4 grandes
+    const sc = k > 1 ? 4 : 3;
+    this.ctlScale = sc;
+    this.stickR = 17 * sc;
+    this.knobR = 8 * sc;
     // posición del joystick fijo: la elegida en Ajustes → Ajustar, o la de fábrica
     const sxs = Save.settings.stickX;
     this.stickHome =
@@ -188,10 +212,16 @@ export class UIScene extends Phaser.Scene {
             y: Phaser.Math.Clamp(Save.settings.stickY * H, 150 + this.stickR, H - this.stickR - 10),
           }
         : { x: 70 + this.stickR, y: H - 60 - this.stickR };
-    const ar = 52 * k;
-    const sr = 34 * k;
+    const ar = 18 * sc;
+    const sr = 12 * sc;
+    const dr = 10 * sc;
     this.btnAttack = { x: W - 52 - ar, y: H - 52 - ar, r: ar };
     this.btnSkill = { x: W - 52 - ar * 2 - sr - 16, y: H - 28 - sr, r: sr };
+    this.btnDodge = { x: this.btnSkill.x + 4 * k, y: this.btnSkill.y - sr - 16 - dr, r: dr };
+    if (this.ctl) {
+      for (const o of Object.values(this.ctl)) o.setScale(sc);
+      this.ctl.atkIcon.setScale(sc);
+    }
     if (this.tutMode && this.tutArgs) this.renderTutPanel(...this.tutArgs, false);
   }
 
@@ -217,6 +247,11 @@ export class UIScene extends Phaser.Scene {
     if (Phaser.Math.Distance.Between(p.x, p.y, this.btnSkill.x, this.btnSkill.y) < this.btnSkill.r + 10) {
       Controls.skillQueued = true;
       this.skillFlash = 150;
+      return;
+    }
+    if (Phaser.Math.Distance.Between(p.x, p.y, this.btnDodge.x, this.btnDodge.y) < this.btnDodge.r + 8) {
+      Controls.dodgeQueued = true;
+      this.dodgeFlash = 150;
       return;
     }
     if (p.x < W * 0.45) {
@@ -367,7 +402,8 @@ export class UIScene extends Phaser.Scene {
       this.protText.setColor(rich ? COLORS.gold : '#a8e08a');
     }
     this.protText.setAlpha(rich ? 0.7 + 0.3 * Math.sin(this.time.now * 0.006) : 1);
-    this.floorText.setText(this.gs.isHub ? t('marrow') : `${t('floor')} ${floorLabel(this.gs.floorIndex)}`);
+    const sep = this.gs.run.sepsis ? `  ·  ${t('sepsis')} ${this.gs.run.sepsis}` : '';
+    this.floorText.setText((this.gs.isHub ? t('marrow') : `${t('floor')} ${floorLabel(this.gs.floorIndex)}`) + sep);
     this.protIcon.setVisible(!this.gs.isHub);
 
     // indicador de habilidad (teclado)
@@ -379,7 +415,14 @@ export class UIScene extends Phaser.Scene {
       const key = t('spaceKey');
       this.skillText.setText(`${key} ${L(p.cell.skill.short)} ${ready ? '' : cd > 0 ? `· ${(cd / 1000).toFixed(1)}s` : `· ${s.skillCost} ATP`}`);
       this.skillText.setColor(ready ? COLORS.blue : COLORS.textDim);
-    } else this.skillText.setVisible(false);
+      const dReady = p.dodgeReady(gt);
+      this.dodgeText.setVisible(true);
+      this.dodgeText.setText(`${t('shiftKey')} ${t('dodge')}${dReady ? '' : ` · ${s.dodgeCost} ATP`}`);
+      this.dodgeText.setAlpha(dReady ? 1 : 0.6);
+    } else {
+      this.skillText.setVisible(false);
+      this.dodgeText.setVisible(false);
+    }
   }
 
   drawMinimap() {
@@ -529,17 +572,18 @@ export class UIScene extends Phaser.Scene {
   drawTouch(dt) {
     const g = this.tg;
     g.clear();
-    if (!this.touchEnabled || !this.gameRunning()) return;
+    const C = this.ctl;
+    const on = this.touchEnabled && this.gameRunning();
+    for (const o of Object.values(C)) o.setVisible(on);
+    if (!on) return;
     const p = this.gs.player;
-    // stick izquierdo
+    const sc = this.ctlScale;
+    // stick izquierdo: membrana y núcleo
     const m = this.touches.move;
     const R = this.stickR;
     const baseX = m ? m.bx : this.stickHome.x;
     const baseY = m ? m.by : this.stickHome.y;
-    g.fillStyle(0xffffff, m ? 0.12 : 0.06);
-    g.fillCircle(baseX, baseY, R);
-    g.lineStyle(2, 0xffffff, m ? 0.3 : 0.15);
-    g.strokeCircle(baseX, baseY, R);
+    C.stick.setPosition(Math.round(baseX), Math.round(baseY)).setFrame(m ? 1 : 0).setAlpha(m ? 0.95 : 0.5);
     let kx = baseX;
     let ky = baseY;
     if (m) {
@@ -550,88 +594,76 @@ export class UIScene extends Phaser.Scene {
       kx = m.bx + dx * k;
       ky = m.by + dy * k;
     }
-    g.fillStyle(0xf4d8e0, m ? 0.55 : 0.25);
-    g.fillCircle(kx, ky, this.knobR);
+    // la perilla se mueve en pasos de un "píxel" del control
+    C.knob.setPosition(Math.round(kx / sc) * sc, Math.round(ky / sc) * sc).setAlpha(m ? 1 : 0.55);
 
-    // botón / stick de ataque
+    // botón / stick de ataque: el icono es el proyectil de la célula (o el zarpazo)
     const A = this.btnAttack;
     const s = this.touches.aim;
-    g.fillStyle(0xff8fb0, s ? 0.35 : 0.18);
-    g.fillCircle(A.x, A.y, A.r);
-    g.lineStyle(2, 0xff8fb0, 0.5);
-    g.strokeCircle(A.x, A.y, A.r);
-    g.fillStyle(0xffd0ea, 0.7);
-    g.fillCircle(A.x, A.y, 8);
-    if (s && Controls.touchAimActive && Save.settings.aim !== 'auto') {
-      g.lineStyle(2, 0xffffff, 0.3);
-      g.strokeCircle(s.bx, s.by, 40);
-      g.fillStyle(0xffffff, 0.4);
-      g.fillCircle(s.bx + Controls.touchAimX * 30, s.by + Controls.touchAimY * 30, 14);
+    C.atk.setPosition(A.x, A.y).setFrame(s ? 1 : 0).setAlpha(s ? 1 : 0.75);
+    const w = p.cell.weapon;
+    const atkKey = w.type === 'melee' ? 'sk_claw' : w.texture || 'granule';
+    if (C.atk.iconKey !== atkKey) {
+      C.atk.iconKey = atkKey;
+      C.atkIcon.setTexture(atkKey).setScale(w.type === 'melee' ? sc : sc + 1);
     }
+    C.atkIcon.setPosition(A.x, A.y + (s ? sc : 0)).setAlpha(s ? 1 : 0.85);
+    if (s && Controls.touchAimActive && Save.settings.aim !== 'auto') {
+      // guía de apuntado: puntos cuadrados en la dirección del dedo
+      for (let i = 1; i <= 4; i++) {
+        g.fillStyle(0xffffff, 0.55 - i * 0.08);
+        g.fillRect(Math.round(s.bx + Controls.touchAimX * i * 12) - sc, Math.round(s.by + Controls.touchAimY * i * 12) - sc, sc * 2, sc * 2);
+      }
+    }
+
+    const gt = this.gs.gt;
+    // recarga en puntos alrededor de un botón (en pixel art, sin arcos suaves)
+    const pips = (B, frac, color) => {
+      const n = 16;
+      const lit = Math.round(n * (1 - frac));
+      for (let i = 0; i < n; i++) {
+        const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
+        const x = Math.round((B.x + Math.cos(a) * (B.r + sc * 1.6)) / sc) * sc;
+        const y = Math.round((B.y + Math.sin(a) * (B.r + sc * 1.6)) / sc) * sc;
+        g.fillStyle(0x12060c, 0.6);
+        g.fillRect(x - sc, y - sc, sc * 2, sc * 2);
+        if (i < lit) {
+          g.fillStyle(color, 0.95);
+          g.fillRect(x - sc + 1, y - sc + 1, sc * 2 - 2, sc * 2 - 2);
+        }
+      }
+    };
+
+    // botón de esquiva; se apaga sin ATP
+    const D = this.btnDodge;
+    const dReady = p.dodgeReady(gt);
+    this.dodgeFlash = Math.max(0, (this.dodgeFlash || 0) - dt);
+    const dodging = p.dashKind === 'dodge' && gt < p.dashUntil;
+    C.dodge.setPosition(D.x, D.y).setFrame(this.dodgeFlash || dodging ? 1 : 0).setAlpha(dReady ? 0.9 : 0.4);
+    C.dodgeIcon.setPosition(D.x, D.y + (this.dodgeFlash ? sc : 0)).setAlpha(dReady ? 1 : 0.35);
+    const dcd = Math.max(0, p.dodgeReadyAt - gt);
+    if (dcd > 0) pips(D, dcd / p.stats.dodgeCooldown, 0xf4d8e0);
 
     // botón de habilidad con su recarga
     const B = this.btnSkill;
-    const gt = this.gs.gt;
     const cd = Math.max(0, p.skillReadyAt - gt);
     const ready = cd <= 0 && p.atp >= p.stats.skillCost;
     this.skillFlash = Math.max(0, (this.skillFlash || 0) - dt);
-    g.fillStyle(0x9fc7ff, ready ? 0.35 : 0.12);
-    g.fillCircle(B.x, B.y, B.r + (this.skillFlash ? 3 : 0));
-    g.lineStyle(2, 0x9fc7ff, ready ? 0.8 : 0.3);
-    g.strokeCircle(B.x, B.y, B.r);
-    if (cd > 0) {
-      const frac = cd / p.stats.skillCooldown;
-      g.lineStyle(4, 0xffffff, 0.5);
-      g.beginPath();
-      g.arc(B.x, B.y, B.r - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - frac), false);
-      g.strokePath();
+    // destello al volver a estar lista
+    if (ready && !this.skillWasReady) {
+      const ring = this.add.image(B.x, B.y, makePixelRing(this, 14), 0).setScale(sc).setTint(0x9fc7ff).setBlendMode(Phaser.BlendModes.ADD);
+      this.tweens.add({ targets: ring, scale: sc * 1.3, alpha: 0, duration: 380, onComplete: () => ring.destroy() });
     }
-    if (p.cell.skill.id === 'volley') {
-      // icono de ráfaga de anticuerpos (Y en estrella)
-      g.lineStyle(2, 0xffe46b, ready ? 0.95 : 0.4);
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        g.lineBetween(B.x + Math.cos(a) * 5, B.y + Math.sin(a) * 5, B.x + Math.cos(a) * 15, B.y + Math.sin(a) * 15);
-      }
-      g.strokeCircle(B.x, B.y, 4);
-      return;
+    this.skillWasReady = ready;
+    C.skill.setPosition(B.x, B.y).setFrame(this.skillFlash ? 1 : 0).setAlpha(ready ? 0.95 : 0.45);
+    const iconKey = `sk_${p.cell.skill.id}`;
+    if (C.skillIcon.texture.key !== iconKey) C.skillIcon.setTexture(iconKey);
+    C.skillIcon.setPosition(B.x, B.y + (this.skillFlash ? sc : 0)).setAlpha(ready ? 1 : 0.35);
+    if (cd > 0) pips(B, cd / p.stats.skillCooldown, 0x9fc7ff);
+    else if (!ready) {
+      // falta ATP: puntos amarillos según lo que llevas
+      pips(B, 1 - Math.min(1, p.atp / p.stats.skillCost), 0xf0b93a);
     }
-    if (p.cell.skill.id === 'clonal') {
-      // icono de expansión clonal: una célula dividiéndose en dos
-      g.lineStyle(2, 0x93c7ad, ready ? 0.95 : 0.4);
-      g.strokeCircle(B.x - 7, B.y, 7);
-      g.strokeCircle(B.x + 7, B.y, 7);
-      g.fillStyle(0x93c7ad, ready ? 0.9 : 0.3);
-      g.fillCircle(B.x - 7, B.y, 3);
-      g.fillCircle(B.x + 7, B.y, 3);
-      return;
-    }
-    if (p.cell.skill.id === 'synapse') {
-      // icono de embestida: flecha doble
-      g.lineStyle(3, 0xc9a0ff, ready ? 0.95 : 0.4);
-      for (const ox of [-6, 3]) {
-        g.lineBetween(B.x + ox - 6, B.y - 9, B.x + ox + 3, B.y);
-        g.lineBetween(B.x + ox + 3, B.y, B.x + ox - 6, B.y + 9);
-      }
-      return;
-    }
-    if (p.cell.skill.id === 'm1') {
-      // icono de activación: estallido de citocinas
-      g.lineStyle(2, 0xffb27a, ready ? 0.95 : 0.4);
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        g.lineBetween(B.x + Math.cos(a) * 7, B.y + Math.sin(a) * 7, B.x + Math.cos(a) * 15, B.y + Math.sin(a) * 15);
-      }
-      g.strokeCircle(B.x, B.y, 5);
-      return;
-    }
-    // icono de red (NET)
-    g.lineStyle(2, 0xdfe8ff, ready ? 0.9 : 0.4);
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI;
-      g.lineBetween(B.x - Math.cos(a) * 14, B.y - Math.sin(a) * 14, B.x + Math.cos(a) * 14, B.y + Math.sin(a) * 14);
-    }
-    g.strokeCircle(B.x, B.y, 8);
   }
 
   // ---------------------------------------------------------------
@@ -639,10 +671,20 @@ export class UIScene extends Phaser.Scene {
   showBanner(title, sub = '', hold = 2200) {
     this.bannerTitle.setText(title);
     this.bannerSub.setText(sub);
-    this.tweens.killTweensOf([this.bannerTitle, this.bannerSub]);
-    this.bannerTitle.setAlpha(0);
-    this.bannerSub.setAlpha(0);
-    this.tweens.add({ targets: [this.bannerTitle, this.bannerSub], alpha: 1, duration: 300, hold, yoyo: true });
+    const W = this.scale.width;
+    const top = this.bannerTitle.y - 18;
+    const bottom = sub ? this.bannerSub.y + this.bannerSub.height + 8 : this.bannerTitle.y + 18;
+    const bw = Math.min(W - 24, Math.max(this.bannerTitle.width, sub ? this.bannerSub.width : 0) + 64);
+    const bx = Math.round(W / 2 - bw / 2);
+    const g = this.bannerBand.clear();
+    // franja con bordes en escalón (pixel art), sin esquinas redondas
+    g.fillStyle(0x12060c, 0.72).fillRect(bx + 4, top, bw - 8, bottom - top);
+    g.fillRect(bx, top + 4, 4, bottom - top - 8).fillRect(bx + bw - 4, top + 4, 4, bottom - top - 8);
+    g.fillStyle(0xffd166, 0.5).fillRect(bx + 8, top, bw - 16, 2).fillRect(bx + 8, bottom - 2, bw - 16, 2);
+    const targets = [this.bannerTitle, this.bannerSub, this.bannerBand];
+    this.tweens.killTweensOf(targets);
+    for (const o of targets) o.setAlpha(0);
+    this.tweens.add({ targets, alpha: 1, duration: 300, hold, yoyo: true });
     // la ficha de "nuevo en la enciclopedia" espera a que se vaya el letrero
     this.bannerUntil = this.time.now + hold + 600;
   }
@@ -745,12 +787,22 @@ export class UIScene extends Phaser.Scene {
     this.toast.setText(text);
     this.tweens.killTweensOf(this.toast);
     this.toast.setAlpha(0);
-    this.tweens.add({ targets: this.toast, alpha: 1, duration: 200, hold: 900, yoyo: true });
+    // los avisos largos (requisitos de desbloqueo) se quedan más tiempo
+    this.tweens.add({ targets: this.toast, alpha: 1, duration: 200, hold: Math.max(900, text.length * 45), yoyo: true });
   }
 
   showHint(text) {
     this.hint.setText(text);
-    this.hint.setWordWrapWidth(this.W - 40);
+    // en táctil, entre el joystick y los botones (sin encimarse con ellos)
+    if (this.touchEnabled) {
+      const left = this.stickHome.x + this.stickR + 16;
+      const right = this.btnDodge.x - this.btnDodge.r - 16;
+      this.hint.setWordWrapWidth(Math.max(260, right - left));
+      this.hint.setPosition(Math.round((left + right) / 2), this.H - 24);
+    } else {
+      this.hint.setWordWrapWidth(this.W - 40);
+      this.hint.setPosition(this.W / 2, this.H - 70);
+    }
     this.tweens.killTweensOf(this.hint);
     this.hint.setAlpha(0);
     this.tweens.add({ targets: this.hint, alpha: 1, duration: 400, hold: 7000, yoyo: true });
