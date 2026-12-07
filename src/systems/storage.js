@@ -20,8 +20,8 @@ function defaults() {
       // nombres de patógenos: 'simple' (Racimo dorado) | 'science' (Staphylococcus aureus)
       names: 'simple',
       stickSize: 'normal',
-      // cámara: 'close' (cerca; por defecto en celular) | 'room' (cabe la sala completa; por defecto en PC)
-      view: isTouch ? 'close' : 'room',
+      // cámara: 'close' (cerca, por defecto) | 'room' (cabe la sala completa)
+      view: 'close',
       // disparo en táctil: 'hold' (mantener el botón, como Soul Knight) | 'auto' (ataca solo si hay un enemigo a la vista)
       fire: 'hold',
     },
@@ -72,6 +72,9 @@ function load() {
     if (parsed.settings) delete parsed.settings.sound;
     // v0.9.1 guardaba la cámara lejana como valor; ahora la de cerca es la de fábrica en celular
     if (parsed.settings) delete parsed.settings.camera;
+    // la cámara lejana era la de fábrica en PC (v0.9.2) y se veía muy pequeña:
+    // solo se conserva si el jugador la eligió a mano en Ajustes
+    if (parsed.settings && !parsed.settings.viewSet) delete parsed.settings.view;
     // quien ya ganó antes de existir la dificultad Sepsis la tiene desbloqueada
     if (parsed.sepsisMax == null && (parsed.wins || 0) > 0) parsed.sepsisMax = 1;
     return {

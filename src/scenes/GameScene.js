@@ -231,7 +231,7 @@ export class GameScene extends Phaser.Scene {
     const fitZoom = () => {
       const W = this.scale.width;
       const H = this.scale.height;
-      const room = Math.max(1, Math.floor(Math.min(H / (15 * TILE + 16), W / (21 * TILE + 32))));
+      const room = Math.max(1, Math.floor(Math.min(H / (15 * TILE + 8), W / (21 * TILE + 16))));
       cam.setZoom(Save.settings.view === 'close' ? room + 1 : room);
     };
     fitZoom();
