@@ -121,6 +121,7 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
   - Las puertas cerradas son baldosas sólidas para la célula (`setDoorTiles`), así no tiembla al empujarlas.
 - **Audio:** música y efectos por separado (`Save.settings.music` y `Save.settings.sfx`). Las pistas están en `TRACKS` de `sfx.js` (menú, médula, exploración y jefe por zona) y se programan con el reloj de audio.
 - **Iconos de mejoras:** `src/gfx/icons.js` (texturas `up_<id>`); se ven en las cartas de elección y en la cuadrícula de la pausa, junto con los acompañantes.
+- **Autoría y créditos:** `src/data/about.js` guarda el autor (El-Mizra), el año y la versión (`VERSION`, la que sale en el menú; súbela en cada versión). El menú muestra "© año autor" y un botón Créditos (`CreditsScene`: autoría, licencias de Phaser (MIT) y de las fuentes (OFL) y aviso educativo). `index.html` lleva `meta author`/`copyright`.
 - **Build para celular:** `npm run build:single` genera `dist-single/index.html`, el juego completo en un solo archivo.
 - **Arte:**
   - Contorno selectivo (`Painter.outline`: más claro en el lado iluminado) y tramado en las esferas grandes (`blob`). Los colores aceptan alfa (`#rrggbbaa`).

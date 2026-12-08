@@ -5,6 +5,7 @@ import { floorLabel, TOTAL_FLOORS } from '../data/zones.js';
 import { Sfx, Music } from '../systems/sfx.js';
 import { title, body, button, floatingBackdrop, fadeIn, restartOnResize, COLORS } from '../systems/ui.js';
 import { makeLogo } from '../gfx/hud.js';
+import { AUTHOR, YEAR, VERSION } from '../data/about.js';
 
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -82,6 +83,8 @@ export class MenuScene extends Phaser.Scene {
       }, { size: 10, selected: Save.settings.lang === code });
     langBtn(W - 96, 'es', 'ES');
     langBtn(W - 38, 'en', 'EN');
+    // créditos: arriba a la izquierda, frente a los botones de idioma
+    button(this, 74, 30, 124, 32, t('credits'), () => this.go('Credits'), { size: 9 });
 
     if (!canPersist) {
       body(this, W / 2, H - 58, t('noSaveWarning'), 20, COLORS.gold, { align: 'center', wordWrap: { width: W - 60 } }).setOrigin(0.5, 1);
@@ -90,7 +93,9 @@ export class MenuScene extends Phaser.Scene {
     const best = Save.best.floor;
     const rec = best < 0 ? '' : `  ·  ${t('record')}: ${best >= TOTAL_FLOORS ? '★' : floorLabel(best)}`;
     body(this, 14, H - 30, `${t('stats')}: ${st.runs}  ·  ${t('wins')}: ${st.wins}  ·  ${t('citos')}: ${Save.citos}${rec}`, 22, COLORS.textDim);
-    const ver = body(this, W - 14, H - 30, 'v0.9.5', 22, COLORS.textDim).setOrigin(1, 0);
+    // autoría: aviso de derechos encima de la versión
+    body(this, W - 14, H - 52, `© ${YEAR} ${AUTHOR}`, 20, COLORS.textDim).setOrigin(1, 0);
+    const ver = body(this, W - 14, H - 30, VERSION, 22, COLORS.textDim).setOrigin(1, 0);
     // 5 toques en la versión muestran el modo de pruebas en Ajustes
     let taps = 0;
     ver.setInteractive().on('pointerup', () => {

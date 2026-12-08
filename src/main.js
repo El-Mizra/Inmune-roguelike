@@ -14,6 +14,7 @@ import { ResultScene } from './scenes/ResultScene.js';
 import { DebugScene } from './scenes/DebugScene.js';
 import { StickPlaceScene } from './scenes/StickPlaceScene.js';
 import { ShopScene } from './scenes/ShopScene.js';
+import { CreditsScene } from './scenes/CreditsScene.js';
 import { Save } from './systems/storage.js';
 import { installGuard, watchContext } from './systems/guard.js';
 
@@ -62,7 +63,7 @@ function startGame() {
     input: { activePointers: 4 },
     // El orden define qué escena se dibuja encima: las capas (pausa, ajustes,
     // enciclopedia, elección) van después del juego y del HUD.
-    scene: [BootScene, MenuScene, CellSelectScene, ResultScene, GameScene, UIScene, PauseScene, SettingsScene, CodexScene, ChoiceScene, ShopScene, DebugScene, StickPlaceScene],
+    scene: [BootScene, MenuScene, CellSelectScene, ResultScene, GameScene, UIScene, PauseScene, SettingsScene, CodexScene, ChoiceScene, ShopScene, DebugScene, StickPlaceScene, CreditsScene],
   });
   window.__game = game;
   game.events.once('ready', () => watchContext(game));
