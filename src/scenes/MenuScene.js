@@ -33,7 +33,9 @@ export class MenuScene extends Phaser.Scene {
       this.tweens.add({ targets: shine, x: W / 2 + logo.displayWidth, duration: 900, delay: 1200, repeat: -1, repeatDelay: 3800, ease: 'Sine.easeInOut' });
     }
     this.tweens.add({ targets: logo, y: logo.y - 3, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    body(this, W / 2, top + logo.displayHeight / 2 + 18, t('subtitle'), 28, COLORS.text, { stroke: '#12060c', strokeThickness: 4 }).setOrigin(0.5);
+    // subtítulo del juego (lo distingue de otros "Inmune"/"Immune")
+    title(this, W / 2, top + logo.displayHeight / 2 + 14, t('titleSub'), 12, COLORS.gold);
+    body(this, W / 2, top + logo.displayHeight / 2 + 42, t('subtitle'), 28, COLORS.text, { stroke: '#12060c', strokeThickness: 4 }).setOrigin(0.5);
 
     // neutrófilo persiguiendo a un estafilococo
     const hero = this.add.sprite(W / 2 - 30, H * 0.45, 'neutrophil', 0).setScale(5).play('neutrophil_idle');

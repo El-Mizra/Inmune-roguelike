@@ -1,6 +1,6 @@
 # CLAUDE.md: contexto del proyecto para Claude Code
 
-**Inmune** es un roguelike pixel-art del sistema inmune, inspirado en *Soul Knight*. Controlas células inmunes reales contra patógenos y cáncer, con mecánicas basadas en biología real. Corre en navegador (PC y móvil) y está pensado para empaquetarse como app más adelante (Capacitor).
+**Inmune: Defensa Celular** (en inglés *Cellular Defense*; subtítulo `titleSub` bajo el logo) es un roguelike pixel-art del sistema inmune, inspirado en *Soul Knight*. Controlas células inmunes reales contra patógenos y cáncer, con mecánicas basadas en biología real. Corre en navegador (PC y móvil) y está pensado para empaquetarse como app más adelante (Capacitor).
 
 El autor habla español: responde en español. El diseño completo está en `docs/GDD.md`.
 

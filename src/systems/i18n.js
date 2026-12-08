@@ -5,6 +5,7 @@ import { Save } from './storage.js';
 const STR = {
   es: {
     title: 'INMUNE',
+    titleSub: 'DEFENSA CELULAR',
     subtitle: 'Eres un glóbulo blanco. Detén la infección.',
     play: 'Jugar',
     codex: 'Enciclopedia',
@@ -241,6 +242,7 @@ const STR = {
   },
   en: {
     title: 'IMMUNE',
+    titleSub: 'CELLULAR DEFENSE',
     subtitle: 'You are a white blood cell. Stop the infection.',
     play: 'Play',
     codex: 'Encyclopedia',
