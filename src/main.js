@@ -17,6 +17,7 @@ import { ShopScene } from './scenes/ShopScene.js';
 import { CreditsScene } from './scenes/CreditsScene.js';
 import { Save } from './systems/storage.js';
 import { installGuard, watchContext } from './systems/guard.js';
+import { installKeyboardNav } from './systems/kbnav.js';
 
 installGuard();
 
@@ -66,6 +67,7 @@ function startGame() {
     scene: [BootScene, MenuScene, CellSelectScene, ResultScene, GameScene, UIScene, PauseScene, SettingsScene, CodexScene, ChoiceScene, ShopScene, DebugScene, StickPlaceScene, CreditsScene],
   });
   window.__game = game;
+  installKeyboardNav(game);
   game.events.once('ready', () => watchContext(game));
 
   // En celular, el navegador sale de pantalla completa al cambiar de app.
