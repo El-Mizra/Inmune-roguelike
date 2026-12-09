@@ -92,7 +92,9 @@ function startGame() {
   });
   document.addEventListener(
     'pointerup',
-    () => {
+    (e) => {
+      // los toques en ventanas HTML (respaldo, avisos) no activan la pantalla completa
+      if (e.target?.closest?.('#inmune-backup, #inmune-guard')) return;
       if (!Save.isTouch || game.scale.isFullscreen || !game.scale.fullscreen.available) return;
       if (performance.now() < fullscreenBlockedUntil) return;
       try {

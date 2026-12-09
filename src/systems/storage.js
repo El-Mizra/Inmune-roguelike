@@ -97,6 +97,65 @@ export function save() {
   }
 }
 
+// Pide al navegador que no borre estos datos cuando le falte espacio
+// (sobre todo dentro de iframes como el de itch.io).
+try {
+  navigator.storage?.persist?.().catch(() => {});
+} catch {
+  /* sin API de almacenamiento persistente */
+}
+
+// Código de respaldo: todo el progreso (sin la partida a medias) en texto,
+// para copiarlo a otro navegador, dispositivo o página (Netlify, itch.io).
+const CODE_PREFIX = 'INMUNE1-';
+function toB64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+function fromB64(b64) {
+  const bin = atob(b64);
+  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+}
+function checksum(str) {
+  let h = 7;
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+
+export function exportCode() {
+  const copy = { ...data, savedRun: null };
+  const json = JSON.stringify(copy);
+  return `${CODE_PREFIX}${checksum(json)}.${toB64(json)}`;
+}
+
+// Devuelve true si el código era válido y se cargó.
+export function importCode(code) {
+  try {
+    const clean = String(code || '').replace(/\s+/g, '');
+    if (!clean.startsWith(CODE_PREFIX)) return false;
+    const [sum, b64] = clean.slice(CODE_PREFIX.length).split('.');
+    const json = fromB64(b64);
+    if (checksum(json) !== sum) return false;
+    const parsed = JSON.parse(json);
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.runs !== 'number') return false;
+    const base = defaults();
+    data = {
+      ...base,
+      ...parsed,
+      savedRun: null,
+      settings: { ...base.settings, ...(parsed.settings || {}) },
+      codex: { ...(parsed.codex || {}) },
+      kills: { ...(parsed.kills || {}) },
+    };
+    save();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const Save = {
   get settings() {
     return data.settings;

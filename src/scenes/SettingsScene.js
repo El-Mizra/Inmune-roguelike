@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Music } from '../systems/sfx.js';
 import { t } from '../systems/i18n.js';
 import { Save } from '../systems/storage.js';
+import { openBackup } from '../systems/backup.js';
 import { title, body, button, panel, restartOnResize, COLORS } from '../systems/ui.js';
 
 // Ajustes. Desde el menú se abre como pantalla completa; desde la pausa,
@@ -101,11 +102,15 @@ export class SettingsScene extends Phaser.Scene {
     if (s.debug || s.devUnlocked) row(py + 413, t('debugMode'), [[true, t('on')], [false, t('off')]], !!s.debug, (v) => Save.setSetting('debug', v));
 
     const fromMenu = this.from === 'Menu';
-    button(this, fromMenu ? W / 2 - 120 : W / 2, py + ph - 36, 220, 42, t('back'), () => this.close(), { size: 11 });
+    // desde el menú: Volver, Respaldo y Reiniciar progreso en una fila
+    const bw3 = Math.min(190, (pw - 40) / 3);
+    const gap3 = bw3 + 10;
+    button(this, fromMenu ? W / 2 - gap3 : W / 2, py + ph - 36, fromMenu ? bw3 : 220, 42, t('back'), () => this.close(), { size: 11 });
     if (fromMenu) {
+      button(this, W / 2, py + ph - 36, bw3, 42, t('backup'), () => openBackup(this, () => this.scene.restart({ from: this.from })), { size: 11 });
       // doble toque para confirmar: evita borrar el progreso por accidente
       let armed = false;
-      const rb = button(this, W / 2 + 120, py + ph - 36, 220, 42, t('resetProgress'), () => {
+      const rb = button(this, W / 2 + gap3, py + ph - 36, bw3, 42, t('resetProgress'), () => {
         if (!armed) {
           armed = true;
           rb.setLabel(t('resetConfirm'));

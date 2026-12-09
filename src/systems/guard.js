@@ -61,6 +61,7 @@ function showOverlay(kind, err, game) {
   if (overlay) return;
   const T = TXT[lang()];
   overlay = document.createElement('div');
+  overlay.id = 'inmune-guard';
   overlay.style.cssText =
     'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(18,6,12,.92);font-family:"VT323",monospace;color:#f4d8e0;padding:16px;box-sizing:border-box';
   const box = document.createElement('div');
@@ -106,7 +107,7 @@ function showOverlay(kind, err, game) {
   btn(T.reload, () => location.reload());
   box.append(row);
   overlay.append(box);
-  document.body.append(overlay);
+  (document.fullscreenElement || document.body).append(overlay);
 }
 
 // Debe llamarse ANTES de crear el juego: Phaser enlaza `step` al arrancar el bucle.
