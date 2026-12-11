@@ -1,4 +1,5 @@
 import { Save } from './storage.js';
+import { DEV } from './devmode.js';
 
 // Sonido sintetizado con WebAudio (sin archivos de audio).
 // Dos canales: efectos y música, que se activan por separado en Ajustes.
@@ -8,8 +9,8 @@ let sfxBus = null;
 let musicBus = null;
 let noiseBuf = null;
 
-const sfxOn = () => Save.settings.sfx !== false;
-const musicOn = () => Save.settings.music !== false;
+const sfxOn = () => !DEV.mute && Save.settings.sfx !== false;
+const musicOn = () => !DEV.mute && Save.settings.music !== false;
 
 function ac() {
   if (!sfxOn() && !musicOn()) return null;

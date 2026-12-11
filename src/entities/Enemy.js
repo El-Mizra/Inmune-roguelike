@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ENEMIES } from '../data/enemies.js';
 import { Sfx } from '../systems/sfx.js';
 import { DIAGONAL_ANIMS } from '../gfx/sprites.js';
+import { Telemetry } from '../systems/telemetry.js';
 
 const ANIMS = {
   saureus: 'saureus_idle',
@@ -82,6 +83,9 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   moveToward(tx, ty, speed) {
+    // destino pedido: solo lo dibuja la vista de navegación de ?debug=1
+    this.navX = tx;
+    this.navY = ty;
     const a = Math.atan2(ty - this.y, tx - this.x);
     this.setVelocity(Math.cos(a) * speed, Math.sin(a) * speed);
     return a;
@@ -184,6 +188,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     // opsonizado por anticuerpos: más fácil de destruir
     if (opsonized) dmg *= 1.3;
     if (this.isHypha) dmg *= source === 'net' ? 3 : 0.5;
+    if (!this.practice && !this.scene.isHub) Telemetry.dealt(this.id, dmg, Math.max(0, Math.min(dmg, this.hp)), source);
     this.hp -= dmg;
     const burn = source === 'burn';
     this.scene.showDamage(this.x, this.y - this.height / 2, dmg, burn);

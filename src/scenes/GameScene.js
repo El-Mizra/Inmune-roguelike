@@ -18,6 +18,9 @@ import { Save, memoryTier } from '../systems/storage.js';
 import { t, lang, N, L } from '../systems/i18n.js';
 import { Sfx, Music } from '../systems/sfx.js';
 import { sepsisMods, sepsisReward, SEPSIS, SEPSIS_MAX } from '../data/sepsis.js';
+import { DEV } from '../systems/devmode.js';
+import { Telemetry } from '../systems/telemetry.js';
+import { DevHooks } from '../systems/devhooks.js';
 
 // Mira del ratón en pixel art (cruz blanca con contorno oscuro, 13×13 a ×2)
 let CURSOR = null;
@@ -91,7 +94,8 @@ export function newRun(cellId, tutorial = false) {
     atp: null,
     kills: {},
     elapsed: 0,
-    seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0,
+    // ?debug=1&seed=N fija la semilla de las partidas de prueba
+    seed: DEV.on && DEV.seed != null ? DEV.seed : (Date.now() ^ (Math.random() * 1e9)) >>> 0,
     proteins: 15 * Save.metaLevel('startProt'),
     helpers: [],
     // tutorial guiado + consejos durante la partida (se elige al escoger célula)
@@ -204,6 +208,9 @@ export class GameScene extends Phaser.Scene {
     // al empezar una partida nueva (médula ósea) se descarta la guardada anterior
     if (this.isHub) Save.clearRun();
     else Save.saveRun(this.run);
+    // telemetría local (no hace nada si está apagada) y herramientas de ?debug=1
+    Telemetry.floorStart(this.run);
+    DevHooks.attach(this);
     // tutorial guiado: empieza en la médula ósea y sigue en el primer piso (se puede saltar)
     this.run.tips = this.run.tips || {};
     const guided = this.run.tutorial && !this.run.tutGuided && (this.isHub || this.floorIndex === 0);
@@ -230,11 +237,11 @@ export class GameScene extends Phaser.Scene {
         if (!p.perfectDodge) this.onPerfectDodge();
         return;
       }
-      p.hurt(this.gt, b.damage || 1, b.src);
+      p.hurt(this.gt, b.damage || 1, b.src, `shot:${b.texture?.key || 'bullet'}`);
       this.killBullet(b);
     });
     this.physics.add.overlap(this.player, this.enemies, (p, e) => {
-      if (e.active && e.def.contactDamage && !e.dummy) p.hurt(this.gt, e.def.contactDamage, e.id);
+      if (e.active && e.def.contactDamage && !e.dummy) p.hurt(this.gt, e.def.contactDamage, e.id, 'contact');
     });
     this.physics.add.overlap(this.player, this.pickups, (_p, item) => this.collect(item));
 
@@ -940,7 +947,7 @@ export class GameScene extends Phaser.Scene {
           if (inside) p.slowUntil = gt + 150;
         } else {
           h.img.setAlpha(0.7 * fade);
-          if (inside) p.hurt(gt, 1, h.src);
+          if (inside) p.hurt(gt, 1, h.src, 'hazard:puddle');
         }
       }
     }
@@ -1307,10 +1314,14 @@ export class GameScene extends Phaser.Scene {
       this.cameras.main.shake(260, 0.008);
     }
     if (!silent) Sfx.kill();
-    if (e === this.boss) this.boss = null;
+    if (e === this.boss) {
+      this.boss = null;
+      if (!silent) Telemetry.bossEnd(e.id, this.run);
+    }
     if (!silent && !this.ending) this.onKillEffects(e);
     if (silent || e.noReward) return;
     this.run.kills[e.id] = (this.run.kills[e.id] || 0) + 1;
+    Telemetry.kill(e.id);
     if (this.run.kills[e.id] === 12) this.tip('memory');
     const r = Math.random();
     if (r < 0.07) this.dropPickup('glucose', e.x, e.y);
@@ -1625,7 +1636,8 @@ export class GameScene extends Phaser.Scene {
     this.closeDoors(room);
     Sfx.boss();
     Music.play(`boss_${this.zoneDef.id}`);
-    const id = bossFor(this.floorIndex, this.run.seed);
+    // forceBoss solo lo pone el panel de desarrollador (?debug=1)
+    const id = this.run.forceBoss || bossFor(this.floorIndex, this.run.seed);
     this.events.emit('banner', t('bossIncoming'), N(ENEMIES[id]), 2800);
     this.cameras.main.shake(400, 0.004);
     const x = (room.cx + 0.5) * TILE;
@@ -1635,6 +1647,7 @@ export class GameScene extends Phaser.Scene {
       s.destroy();
       if (this.ending) return;
       this.boss = this.spawnEnemy(id, x, y, room);
+      Telemetry.bossStart(id, this.run);
       room.bossSpawned = true;
       room.pending = 0;
     });
@@ -2480,6 +2493,7 @@ export class GameScene extends Phaser.Scene {
     // la dificultad Sepsis da +15% de citocinas por nivel
     const citos = Math.round((totalKills + 14 * floorsDone + 40 * bossKills) * (1 + sepsisReward(sepsis)));
     Save.addCitos(citos);
+    Telemetry.endRun(this.run, { won, citos, killedBy: this.player.lastHitBy || null });
     const data = { won, time: this.run.elapsed, kills: summary, floor: this.run.floor, upgrades: this.run.upgrades.slice(), unlocked, citos, record, sepsis, cellId: this.run.cellId, killedBy: won ? null : this.player.lastHitBy || null };
     this.cameras.main.fadeOut(500, 18, 6, 12);
     this.cameras.main.once('camerafadeoutcomplete', () => {

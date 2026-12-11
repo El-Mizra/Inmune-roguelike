@@ -18,6 +18,8 @@ import { CreditsScene } from './scenes/CreditsScene.js';
 import { Save } from './systems/storage.js';
 import { installGuard, watchContext } from './systems/guard.js';
 import { installKeyboardNav } from './systems/kbnav.js';
+import { DEV } from './systems/devmode.js';
+import { installDevTools } from './systems/devpanel.js';
 
 installGuard();
 
@@ -41,7 +43,8 @@ function pixelPerfectSize() {
 function startGame() {
   const size = pixelPerfectSize();
   const game = new Phaser.Game({
-    type: Phaser.AUTO,
+    // ?renderer=canvas|webgl fuerza el renderizador (pruebas en equipos sin GPU)
+    type: DEV.renderer === 'canvas' ? Phaser.CANVAS : DEV.renderer === 'webgl' ? Phaser.WEBGL : Phaser.AUTO,
     parent: 'game',
     backgroundColor: '#12060c',
     pixelArt: true,
@@ -68,6 +71,7 @@ function startGame() {
   });
   window.__game = game;
   installKeyboardNav(game);
+  installDevTools(game);
   game.events.once('ready', () => watchContext(game));
 
   // En celular, el navegador sale de pantalla completa al cambiar de app.
@@ -94,7 +98,7 @@ function startGame() {
     'pointerup',
     (e) => {
       // los toques en ventanas HTML (respaldo, avisos) no activan la pantalla completa
-      if (e.target?.closest?.('#inmune-backup, #inmune-guard')) return;
+      if (e.target?.closest?.('#inmune-backup, #inmune-guard, #inmune-dev, #inmune-dev-btn')) return;
       if (!Save.isTouch || game.scale.isFullscreen || !game.scale.fullscreen.available) return;
       if (performance.now() < fullscreenBlockedUntil) return;
       try {

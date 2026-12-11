@@ -1,7 +1,12 @@
 // Persistencia local: ajustes, enciclopedia desbloqueada y memoria inmunológica.
 // Todo acceso a localStorage va envuelto en try/catch (modo privado, webviews, etc.).
 
-const KEY = 'inmune.save.v1';
+import { DEV } from './devmode.js';
+
+// El modo de desarrollador (?debug=1) usa un perfil aparte: sus partidas no tocan
+// el progreso, las estadísticas ni los desbloqueos del jugador.
+const KEY = DEV.on ? 'inmune.save.debug.v1' : 'inmune.save.v1';
+export const SAVE_KEY = KEY;
 
 const isTouch =
   typeof window !== 'undefined' &&
@@ -41,6 +46,21 @@ function defaults() {
   };
 }
 
+// Perfil de pruebas: todo desbloqueado, sin tutorial y con Sepsis 1-10 disponible.
+function devDefaults() {
+  const d = defaults();
+  d.settings.debug = true;
+  d.settings.devUnlocked = true;
+  d.settings.tutorial = false;
+  d.tutorialDone = true;
+  d.sepsisMax = 10;
+  if (DEV.mute) {
+    d.settings.music = false;
+    d.settings.sfx = false;
+  }
+  return d;
+}
+
 let data = load();
 
 // ¿Se puede guardar de forma permanente? Al abrir el archivo desde un gestor de
@@ -59,7 +79,7 @@ const storageWorks = (() => {
 export const canPersist = storageWorks && typeof location !== 'undefined' && location.protocol !== 'content:';
 
 function load() {
-  const base = defaults();
+  const base = DEV.on ? devDefaults() : defaults();
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return base;
@@ -87,6 +107,20 @@ function load() {
   } catch {
     return base;
   }
+}
+
+// Ajustes directos del perfil de pruebas (panel de desarrollador). No hace nada
+// fuera de ?debug=1, para que nunca toque el progreso real.
+export function devPatch(fn) {
+  if (!DEV.on) return false;
+  fn(data);
+  save();
+  return true;
+}
+export function devResetProfile() {
+  if (!DEV.on) return;
+  data = devDefaults();
+  save();
 }
 
 export function save() {

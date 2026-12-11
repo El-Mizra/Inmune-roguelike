@@ -4,6 +4,7 @@ import { UPGRADES, SYNERGIES, activeSynergies } from '../data/upgrades.js';
 import { memoryBonus, Save } from '../systems/storage.js';
 import { sepsisMods } from '../data/sepsis.js';
 import { Sfx } from '../systems/sfx.js';
+import { Telemetry } from '../systems/telemetry.js';
 
 // Construye las estadísticas del jugador a partir de la célula base y las
 // mejoras recogidas durante la partida.
@@ -288,7 +289,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   }
 
   // src: especie que causó el daño (para decir en el resultado quién te venció)
-  hurt(gt, amount, src = null) {
+  // kind: tipo de ataque, solo para la telemetría local (shot:<proyectil>, contact, hazard:...)
+  hurt(gt, amount, src = null, kind = 'special') {
     if (this.scene.cheats?.god) return false;
     if (this.dead || gt < this.invulnUntil || this.dodging(gt)) return false;
     this.lastHurt = gt;
@@ -301,6 +303,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       left -= a;
     }
     this.hp -= left;
+    Telemetry.taken(src, kind, Math.min(left, left + this.hp), amount - left, this.scene.run?.elapsed);
     Sfx.hurt();
     // vibración háptica en celular
     try {

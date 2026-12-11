@@ -117,7 +117,8 @@ function press(it) {
 export function installKeyboardNav(game) {
   window.addEventListener('keydown', (e) => {
     // escribiendo en un campo de texto (respaldo): el teclado es del campo
-    if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if (e.target?.closest?.('#inmune-dev')) return;
     const scene = topScene(game);
     if (!scene) return;
     const d = DIRS[e.code];

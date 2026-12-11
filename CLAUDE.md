@@ -13,7 +13,7 @@ npm run build     # build de producción en dist/ (úsalo para comprobar que tod
 npm run preview   # sirve dist/
 ```
 
-No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueba en el navegador. Con Playwright se puede controlar el juego desde `window.__game`; por ejemplo, `window.__game.scene.getScene('Game')` da acceso al jugador, los enemigos y el mapa.
+Pruebas automáticas: `npm run qa` (build + Playwright en WebGL y Canvas; `tests/`, `playwright.config.js`, servidor `scripts/serve.mjs`). Guía completa en `docs/QA.md`. Con Playwright se puede controlar el juego desde `window.__game` y, con `?debug=1`, desde `window.__inmune` (startRun, spawn, setCheat, status...).
 
 ## Arquitectura (Phaser 3 + Vite, JavaScript con módulos ES)
 
@@ -87,6 +87,7 @@ No hay tests automáticos. Para validar cambios, ejecuta `npm run build` y prueb
   - Termómetro (`thermo`): elige la dificultad **Sepsis** (`ShopScene` con `vendor: 'sepsis'`).
 - **Dificultad Sepsis 1-10** (`src/data/sepsis.js`): se desbloquea al ganar (`Save.sepsisMax`; ganar en N abre N+1). Cada nivel suma una regla con base real (bacteriemia, fiebre, toxemia, hipotensión, inmunoparálisis, choque séptico...) que se acumula en `sepsisMods` y se aplica en `hpMult`, `spawnWave`, `fireEnemyBullet`, `Enemy.speedNow`, `buildStats` y las proteínas. Da +15% de citocinas por nivel. Se guarda en `run.sepsis` y se ve en el HUD y en los resultados.
 - **Modo de pruebas** (escondido: 5 toques en la versión del menú lo muestran en Ajustes; `settings.devUnlocked`. Si ya estaba activado sigue a la vista): desbloquea todas las células y añade un botón 🧪 (o la tecla T) en la partida. `DebugScene` ofrece invencible, daño x10, ATP infinito, velocidad del juego y de movimiento, curar, eliminar la sala, ir al jefe, siguiente piso y añadir cualquier mejora. Los trucos viven en `run.cheats`.
+- **Modo QA por URL** (v0.9.10-qa, ver `docs/QA.md`): `?debug=1` (perfil `inmune.save.debug.v1` separado, panel HTML `devpanel.js` con botón DEV/F2, API `window.__inmune`), `?renderer=canvas|webgl`, `?seed=N`, `?telemetry=1`, `?mute=1` (`devmode.js`). `devhooks.js` dibuja hitboxes/destinos de la IA y detecta enemigos atascados, en muros o fuera de su sala. `telemetry.js`: telemetría local y voluntaria (JSON/CSV, nada sale del navegador); se alimenta desde `Player.hurt(gt, n, src, kind)`, `Enemy.takeDamage`, `onEnemyKilled`, `startBoss` y `finishRun`. Nada de esto cambia el juego normal.
 - **Accesibilidad para todo público:**
   - Nombres sencillos de patógenos por defecto (`simpleName` en `enemies.js`; usa `N(def)` de `i18n.js` para mostrarlos). En Ajustes → Nombres se cambia a científicos.
   - `t()` usa la variante `<clave>_simple` si existe.

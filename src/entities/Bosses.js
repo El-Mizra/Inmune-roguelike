@@ -90,7 +90,7 @@ export class MRSABoss extends Enemy {
       this.pvl.g.fillStyle(0xff3b3b, 0.12 + k * 0.18);
       this.pvl.g.fillCircle(this.x, this.y, 60 * Math.min(1, k));
       if (k >= 1) {
-        if (Phaser.Math.Distance.Between(this.x, this.y, p.x, p.y) < 60) p.hurt(this.gt, 1, this.id);
+        if (Phaser.Math.Distance.Between(this.x, this.y, p.x, p.y) < 60) p.hurt(this.gt, 1, this.id, 'leukocidin');
         this.scene.cameras.main.shake(100, 0.004);
         this.pvl.g.destroy();
         this.pvl = null;
@@ -495,7 +495,7 @@ export class RabiesBoss extends Enemy {
         g.lineBetween(ax.x1, ax.y1, ax.x2, ax.y2);
         g.lineStyle(3, 0xf0d8ff, 0.95);
         g.lineBetween(ax.x1, ax.y1, ax.x2, ax.y2);
-        if (!p.dead && distToSegment(p.x, p.y, ax) < 7) p.hurt(this.gt, 1, this.id);
+        if (!p.dead && distToSegment(p.x, p.y, ax) < 7) p.hurt(this.gt, 1, this.id, 'axon');
       } else ax.done = true;
     }
     this.axons = this.axons.filter((a) => !a.done);

@@ -17,6 +17,16 @@ npm run preview  # sirve la versión de dist/
 
 Para probarlo en el celular: ejecuta `npm run dev`, abre en el móvil la dirección "Network" que muestra la terminal (por ejemplo `http://192.168.1.20:5173`) y pon el teléfono en horizontal.
 
+## Pruebas y modo de desarrollador
+
+```bash
+npm ci && npm run build   # build reproducible (versiones exactas de package-lock.json)
+npm run serve             # sirve dist/ en http://localhost:4173/ solo con Node
+npm run qa                # build + pruebas Playwright (WebGL y Canvas)
+```
+
+`?debug=1` abre el modo de pruebas con su propio perfil de guardado; `?renderer=canvas` fuerza Canvas. Todo está explicado en [docs/QA.md](docs/QA.md), y los cambios en [CHANGELOG.md](CHANGELOG.md).
+
 ## Controles
 
 | | PC | Móvil |
